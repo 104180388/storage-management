@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đăng nhập Quầy kho — Bookstore WMS</title>
+    <link rel="stylesheet" th:href="@{/css/mvc.css}">
+</head>
+<body>
+<main class="login-shell">
+    <section class="login-card" aria-labelledby="login-heading">
+        <h1 id="login-heading" style="margin: 0 0 0.25rem; font-size: 1.45rem;">Bookstore WMS — Quầy kho</h1>
+        <p class="subtitle" style="margin-bottom: 1.25rem;">Đăng nhập phiên MVC (Session + CSRF) để tra cứu nhanh và in phiếu kho.</p>
+
+        <div th:if="${param.error}" class="status-banner error" role="alert">
+            Tên đăng nhập hoặc mật khẩu không chính xác, hoặc tài khoản đã bị khóa.
+        </div>
+        <div th:if="${param.logout}" class="status-banner success" role="status">
+            Bạn đã đăng xuất khỏi phiên làm việc quầy kho.
+        </div>
+
+        <form th:action="@{/admin/login}" method="post">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+
+            <div class="field">
+                <label for="username">Tên đăng nhập <span aria-hidden="true">*</span></label>
+                <input id="username"
+                       name="username"
+                       type="text"
+                       autocomplete="username"
+                       autocorrect="off"
+                       autocapitalize="none"
+                       spellcheck="false"
+                       enterkeyhint="next"
+                       required
+                       autofocus>
+            </div>
+
+            <div class="field">
+                <label for="password">Mật khẩu <span aria-hidden="true">*</span></label>
+                <div class="password-wrap">
+                    <input id="password"
+                           name="password"
+                           type="password"
+                           autocomplete="current-password"
+                           enterkeyhint="done"
+                           required>
+                    <button type="button"
+                            id="toggle-password"
+                            class="btn btn-outline btn-sm"
+                            aria-pressed="false"
+                            aria-label="Hiện mật khẩu">Hiện</button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Đăng nhập Quầy kho</button>
+        </form>
+
+        <div class="demo-box">
+            <strong>Tài khoản mẫu:</strong><br>
+            Admin: <code>admin / admin123</code><br>
+            Quản lý kho: <code>manager / manager123</code><br>
+            Nhân viên kho: <code>staff / staff123</code>
+        </div>
+
+        <p style="margin-top: 1rem; text-align: center; font-size: 0.88rem;">
+            <a href="http://localhost:5173" target="_blank" rel="noopener">Mở giao diện quản trị React SPA →</a>
+        </p>
+    </section>
+</main>
+
+<script th:src="@{/webjars/jquery/3.7.1/jquery.min.js}"></script>
+<script>
+    $(function () {
+        $('#toggle-password').on('click', function () {
+            const $input = $('#password');
+            const isHidden = $input.attr('type') === 'password';
+            $input.attr('type', isHidden ? 'text' : 'password');
+            $(this).attr('aria-pressed', String(isHidden)).text(isHidden ? 'Ẩn' : 'Hiện');
+        });
+    });
+</script>
+</body>
+</html>

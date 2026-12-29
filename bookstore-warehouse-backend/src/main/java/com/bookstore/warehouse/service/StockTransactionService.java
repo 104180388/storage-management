@@ -1,0 +1,312 @@
+package com.bookstore.warehouse.service;
+
+import com.bookstore.warehouse.dto.request.CreateTransactionRequest;
+import com.bookstore.warehouse.dto.request.TransactionItemRequest;
+import com.bookstore.warehouse.dto.response.PageResponse;
+import com.bookstore.warehouse.dto.response.TransactionResponse;
+import com.bookstore.warehouse.entity.*;
+import com.bookstore.warehouse.exception.InsufficientStockException;
+import com.bookstore.warehouse.exception.InvalidBusinessOperationException;
+import com.bookstore.warehouse.exception.ResourceNotFoundException;
+import com.bookstore.warehouse.repository.*;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Service
+public class StockTransactionService {
+
+    private static final DateTimeFormatter CODE_DATE_FMT = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+
+    private final StockTransactionRepository transactionRepository;
+    private final StockTransactionItemRepository transactionItemRepository;
+    private final BookRepository bookRepository;
+    private final SupplierRepository supplierRepository;
+    private final UserRepository userRepository;
+    private final InventoryLogRepository inventoryLogRepository;
+
+    public StockTransactionService(
+            StockTransactionRepository transactionRepository,
+            StockTransactionItemRepository transactionItemRepository,
+            BookRepository bookRepository,
+            SupplierRepository supplierRepository,
+            UserRepository userRepository,
+            InventoryLogRepository inventoryLogRepository) {
+        this.transactionRepository = transactionRepository;
+        this.transactionItemRepository = transactionItemRepository;
+        this.bookRepository = bookRepository;
+        this.supplierRepository = supplierRepository;
+        this.userRepository = userRepository;
+        this.inventoryLogRepository = inventoryLogRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TransactionResponse> searchTransactions(
+            TransactionType type,
+            TransactionStatus status,
+            String keyword,
+            Instant fromDate,
+            Instant toDate,
+            Pageable pageable) {
+        Page<StockTransaction> page = transactionRepository.searchTransactions(
+                type, status, trimToNull(keyword), fromDate, toDate, pageable);
+
+        List<Long> txIds = page.getContent().stream().map(StockTransaction::getId).toList();
+        Map<Long, Object[]> summaryMap = new HashMap<>();
+        if (!txIds.isEmpty()) {
+            for (Object[] row : transactionItemRepository.summarizeByTransactionIds(txIds)) {
+                summaryMap.put(((Number) row[0]).longValue(), row);
+            }
+        }
+
+        Page<TransactionResponse> mapped = page.map(tx -> {
+            Object[] summary = summaryMap.get(tx.getId());
+            int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
+            int totalQty = summary != null ? ((Number) summary[2]).intValue() : 0;
+            BigDecimal totalAmount = summary != null ? (BigDecimal) summary[3] : BigDecimal.ZERO;
+            return new TransactionResponse(
+                    tx.getId(),
+                    tx.getCode(),
+                    tx.getType(),
+                    tx.getStatus(),
+                    tx.getSupplier() != null ? tx.getSupplier().getId() : null,
+                    tx.getSupplier() != null ? tx.getSupplier().getName() : null,
+                    tx.getOutboundReason(),
+                    tx.getAuditScope(),
+                    tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
+                    tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
+                    tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
+                    tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
+                    tx.getNote(),
+                    totalItems,
+                    totalQty,
+                    totalAmount,
+                    tx.getCreatedAt(),
+                    tx.getCompletedAt(),
+                    List.of()
+            );
+        });
+        return PageResponse.from(mapped);
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionResponse getTransactionDetail(Long id) {
+        StockTransaction tx = transactionRepository.findDetailById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu kho ID=" + id));
+        return TransactionResponse.from(tx, true);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TransactionResponse createTransaction(CreateTransactionRequest request, String creatorUsername) {
+        User creator = userRepository.findByUsername(creatorUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + creatorUsername));
+
+        Set<Long> seenBookIds = new HashSet<>();
+        for (TransactionItemRequest itemReq : request.items()) {
+            if (!seenBookIds.add(itemReq.bookId())) {
+                throw new InvalidBusinessOperationException(
+                        "Đầu sách ID=" + itemReq.bookId() + " bị trùng lặp trong cùng một phiếu. Vui lòng gộp số lượng.");
+            }
+        }
+
+        Supplier supplier = null;
+        if (request.type() == TransactionType.INBOUND) {
+            if (request.supplierId() == null) {
+                throw new InvalidBusinessOperationException("Phiếu nhập kho bắt buộc phải chọn nhà cung cấp");
+            }
+            supplier = supplierRepository.findById(request.supplierId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp ID=" + request.supplierId()));
+        } else if (request.supplierId() != null) {
+            supplier = supplierRepository.findById(request.supplierId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp ID=" + request.supplierId()));
+        }
+
+        StockTransaction tx = new StockTransaction();
+        tx.setCode(generateTransactionCode(request.type()));
+        tx.setType(request.type());
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setSupplier(supplier);
+        tx.setOutboundReason(request.type() == TransactionType.OUTBOUND
+                ? (request.outboundReason() != null ? request.outboundReason() : OutboundReason.RETAIL_COUNTER)
+                : null);
+        tx.setAuditScope(request.type() == TransactionType.ADJUSTMENT
+                ? (trimToNull(request.auditScope()) != null ? request.auditScope().trim() : "Toàn kho")
+                : null);
+        tx.setCreatedBy(creator);
+        tx.setNote(trimToNull(request.note()));
+
+        for (TransactionItemRequest itemReq : request.items()) {
+            Book book = bookRepository.findByIdAndDeletedFalse(itemReq.bookId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đầu sách ID=" + itemReq.bookId()));
+
+            StockTransactionItem item = new StockTransactionItem();
+            item.setBook(book);
+            BigDecimal cost = itemReq.unitCost() != null ? itemReq.unitCost() : book.getUnitPrice();
+            item.setUnitCost(cost);
+
+            if (request.type() == TransactionType.ADJUSTMENT) {
+                if (itemReq.actualQuantity() == null || itemReq.actualQuantity() < 0) {
+                    throw new InvalidBusinessOperationException(
+                            "Phiếu kiểm kê phải nhập số lượng đếm thực tế >= 0 cho sách: " + book.getTitle());
+                }
+                int systemQty = book.getStockQuantity();
+                int actualQty = itemReq.actualQuantity();
+                int variance = actualQty - systemQty;
+                item.setSystemQuantity(systemQty);
+                item.setActualQuantity(actualQty);
+                item.setQuantity(variance);
+                item.setVarianceReason(trimToNull(itemReq.varianceReason()));
+            } else {
+                if (itemReq.quantity() == null || itemReq.quantity() <= 0) {
+                    throw new InvalidBusinessOperationException(
+                            "Số lượng nhập/xuất phải lớn hơn 0 cho sách: " + book.getTitle());
+                }
+                item.setQuantity(itemReq.quantity());
+            }
+            tx.addItem(item);
+        }
+
+        StockTransaction saved = transactionRepository.save(tx);
+        return getTransactionDetail(saved.getId());
+    }
+
+    /**
+     * Approves a PENDING stock transaction within a single ACID transaction.
+     * Uses PESSIMISTIC_WRITE row locks in ascending book_id order to prevent race conditions
+     * (negative stock) and cross-thread deadlocks.
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public TransactionResponse approveTransaction(Long transactionId, String approverUsername) {
+        User approver = userRepository.findByUsername(approverUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + approverUsername));
+
+        StockTransaction tx = transactionRepository.findByIdForUpdate(transactionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu kho ID=" + transactionId));
+
+        if (tx.getStatus() != TransactionStatus.PENDING) {
+            throw new InvalidBusinessOperationException(
+                    "Chỉ có thể duyệt phiếu đang ở trạng thái PENDING (hiện tại: " + tx.getStatus() + ")");
+        }
+
+        // Sort items by book_id ascending before acquiring PESSIMISTIC_WRITE locks to eliminate deadlock risk
+        List<StockTransactionItem> sortedItems = tx.getItems().stream()
+                .sorted(Comparator.comparing(i -> i.getBook().getId()))
+                .toList();
+
+        if (sortedItems.isEmpty()) {
+            throw new InvalidBusinessOperationException("Phiếu kho không có dòng sản phẩm nào để duyệt");
+        }
+
+        for (StockTransactionItem item : sortedItems) {
+            Book lockedBook = bookRepository.findByIdForUpdate(item.getBook().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Đầu sách ID=" + item.getBook().getId() + " không tồn tại hoặc đã bị xóa"));
+
+            int qtyBefore = lockedBook.getStockQuantity();
+            int changeAmount;
+            int qtyAfter;
+            String logNote;
+
+            switch (tx.getType()) {
+                case INBOUND -> {
+                    changeAmount = item.getQuantity();
+                    qtyAfter = qtyBefore + changeAmount;
+                    logNote = "Nhập kho phiếu " + tx.getCode();
+                }
+                case OUTBOUND -> {
+                    int requested = item.getQuantity();
+                    if (qtyBefore < requested) {
+                        throw new InsufficientStockException(
+                                lockedBook.getIsbn13(),
+                                lockedBook.getSku(),
+                                lockedBook.getTitle(),
+                                qtyBefore,
+                                requested);
+                    }
+                    changeAmount = -requested;
+                    qtyAfter = qtyBefore - requested;
+                    logNote = "Xuất kho (" + (tx.getOutboundReason() != null ? tx.getOutboundReason().name() : "OUTBOUND")
+                            + ") phiếu " + tx.getCode();
+                }
+                case ADJUSTMENT -> {
+                    int actualQty = item.getActualQuantity() != null ? item.getActualQuantity() : qtyBefore;
+                    if (actualQty < 0) {
+                        throw new InvalidBusinessOperationException("Số lượng thực tế kiểm kê không được âm");
+                    }
+                    changeAmount = actualQty - qtyBefore;
+                    qtyAfter = actualQty;
+                    item.setSystemQuantity(qtyBefore);
+                    item.setQuantity(changeAmount);
+                    String reason = item.getVarianceReason() != null ? " - Lý do: " + item.getVarianceReason() : "";
+                    logNote = "Kiểm kê điều chỉnh phiếu " + tx.getCode() + reason;
+                }
+                default -> throw new InvalidBusinessOperationException("Loại phiếu không được hỗ trợ");
+            }
+
+            lockedBook.setStockQuantity(qtyAfter);
+            bookRepository.save(lockedBook);
+
+            InventoryLog log = new InventoryLog();
+            log.setBook(lockedBook);
+            log.setTransaction(tx);
+            log.setChangeAmount(changeAmount);
+            log.setQuantityBefore(qtyBefore);
+            log.setQuantityAfter(qtyAfter);
+            log.setPerformedBy(approver);
+            log.setNote(logNote);
+            inventoryLogRepository.save(log);
+        }
+
+        tx.setStatus(TransactionStatus.COMPLETED);
+        tx.setApprovedBy(approver);
+        tx.setCompletedAt(Instant.now());
+        transactionRepository.save(tx);
+
+        return getTransactionDetail(tx.getId());
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TransactionResponse cancelTransaction(Long transactionId, String actorUsername) {
+        User actor = userRepository.findByUsername(actorUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + actorUsername));
+
+        StockTransaction tx = transactionRepository.findByIdForUpdate(transactionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu kho ID=" + transactionId));
+
+        if (tx.getStatus() != TransactionStatus.PENDING) {
+            throw new InvalidBusinessOperationException(
+                    "Chỉ có thể hủy phiếu đang ở trạng thái PENDING (hiện tại: " + tx.getStatus() + ")");
+        }
+
+        tx.setStatus(TransactionStatus.CANCELLED);
+        tx.setApprovedBy(actor);
+        tx.setCompletedAt(Instant.now());
+        transactionRepository.save(tx);
+
+        return getTransactionDetail(tx.getId());
+    }
+
+    private String generateTransactionCode(TransactionType type) {
+        String prefix = switch (type) {
+            case INBOUND -> "IN";
+            case OUTBOUND -> "OUT";
+            case ADJUSTMENT -> "AUD";
+        };
+        String datePart = LocalDate.now(VN_ZONE).format(CODE_DATE_FMT);
+        String randomSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        return prefix + "-" + datePart + "-" + randomSuffix;
+    }
+
+    private String trimToNull(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
+    }
+}

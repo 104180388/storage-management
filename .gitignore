@@ -1,0 +1,16 @@
+# Backend
+bookstore-warehouse-backend/target/
+bookstore-warehouse-backend/.mvn/wrapper/maven-wrapper.jar
+*.log
+*.iml
+.idea/
+.vscode/
+
+# Frontend
+bookstore-warehouse-frontend/node_modules/
+bookstore-warehouse-frontend/dist/
+bookstore-warehouse-frontend/.env.local
+
+# OS
+.DS_Store
+Thumbs.db

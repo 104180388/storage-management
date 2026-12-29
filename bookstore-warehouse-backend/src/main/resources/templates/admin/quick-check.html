@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="_csrf" th:content="${_csrf.token}"/>
+    <meta name="_csrf_header" th:content="${_csrf.headerName}"/>
+    <title>Tra cứu nhanh ISBN & Vị trí kệ — Bookstore WMS</title>
+    <link rel="stylesheet" th:href="@{/css/mvc.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <span>Bookstore WMS</span>
+        <span class="brand-badge">MVC + jQuery</span>
+    </div>
+    <nav class="nav-links" aria-label="Điều hướng quầy kho">
+        <a th:href="@{/admin/quick-check}" aria-current="page">Tra cứu nhanh ISBN</a>
+        <a th:href="@{/admin/transactions}">Danh sách & In phiếu</a>
+        <a href="http://localhost:5173" target="_blank" rel="noopener">Quản trị React SPA ↗</a>
+    </nav>
+    <div class="nav-user">
+        <span>Xin chào, <strong sec:authentication="name">user</strong></span>
+        <form th:action="@{/admin/logout}" method="post" style="margin: 0;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+            <button type="submit" class="btn btn-ghost-light">Đăng xuất</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <div class="page-header">
+        <div>
+            <h1>Tra cứu nhanh tại quầy &amp; Cập nhật vị trí kệ</h1>
+            <p class="subtitle">Quét mã vạch ISBN-13 hoặc tìm theo tên sách / SKU qua AJAX (Session + CSRF) mà không cần tải lại trang.</p>
+        </div>
+    </div>
+
+    <section class="card" aria-labelledby="isbn-lookup-title">
+        <h2 id="isbn-lookup-title">1. Quét mã ISBN-13 / Tìm kiếm tức thời</h2>
+        <search>
+            <form id="isbn-lookup-form" novalidate>
+                <div class="field autocomplete-box">
+                    <label for="isbn-input">Mã ISBN-13 hoặc từ khóa (Tên sách, Tác giả, SKU)</label>
+                    <div class="input-row">
+                        <input id="isbn-input"
+                               name="isbn"
+                               type="search"
+                               placeholder="Ví dụ: 9786041000018 hoặc gõ 'Clean Code'..."
+                               autocorrect="off"
+                               autocapitalize="none"
+                               spellcheck="false"
+                               enterkeyhint="search"
+                               autocomplete="off"
+                               autofocus>
+                        <button type="submit" class="btn btn-primary">Tra cứu ISBN</button>
+                        <button type="button" id="btn-clear" class="btn btn-outline">Xóa</button>
+                    </div>
+                    <ul id="autocomplete-list" class="autocomplete-list hidden" role="listbox" aria-label="Gợi ý đầu sách"></ul>
+                </div>
+            </form>
+        </search>
+
+        <div id="lookup-status" class="status-banner info hidden" role="status" aria-live="polite"></div>
+
+        <article id="book-result-card" class="hidden" aria-labelledby="res-title">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 1rem;">
+                <div>
+                    <h3 id="res-title" style="margin: 0; font-size: 1.25rem;"></h3>
+                    <p id="res-author-cat" class="subtitle" style="margin: 0.2rem 0 0;"></p>
+                </div>
+                <span id="res-stock-badge" class="badge"></span>
+            </div>
+
+            <div class="book-result-grid">
+                <div>
+                    <div class="meta-label">ISBN-13</div>
+                    <div id="res-isbn" class="meta-value mono"></div>
+                </div>
+                <div>
+                    <div class="meta-label">SKU</div>
+                    <div id="res-sku" class="meta-value mono"></div>
+                </div>
+                <div>
+                    <div class="meta-label">Vị trí kệ hiện tại</div>
+                    <div id="res-location" class="meta-value mono" style="color: var(--primary);"></div>
+                </div>
+                <div>
+                    <div class="meta-label">Tồn kho hiện tại</div>
+                    <div id="res-stock" class="meta-value"></div>
+                </div>
+                <div>
+                    <div class="meta-label">Ngưỡng cảnh báo</div>
+                    <div id="res-min-stock" class="meta-value"></div>
+                </div>
+                <div>
+                    <div class="meta-label">Giá vốn đơn vị</div>
+                    <div id="res-price" class="meta-value"></div>
+                </div>
+            </div>
+
+            <form id="location-update-form" style="margin-top: 0.75rem;">
+                <input type="hidden" id="selected-book-id">
+                <div class="field" style="margin-bottom: 0;">
+                    <label for="new-shelf-location">Cập nhật nhanh vị trí kệ (PATCH /ajax/books/{id}/location)</label>
+                    <div class="input-row">
+                        <input id="new-shelf-location"
+                               name="shelfLocation"
+                               type="text"
+                               placeholder="Ví dụ: A1-05"
+                               autocorrect="off"
+                               autocapitalize="characters"
+                               spellcheck="false"
+                               required>
+                        <button type="submit" id="btn-save-location" class="btn btn-primary">Lưu vị trí kệ</button>
+                    </div>
+                </div>
+            </form>
+        </article>
+    </section>
+
+    <div class="grid-2">
+        <section class="card" aria-labelledby="low-stock-title">
+            <h2 id="low-stock-title">Sách dưới ngưỡng tồn kho tối thiểu</h2>
+            <div tabindex="0" role="region" aria-labelledby="low-stock-title" class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">ISBN-13</th>
+                        <th scope="col">Tên sách</th>
+                        <th scope="col">Vị trí</th>
+                        <th scope="col" class="text-right">Tồn</th>
+                        <th scope="col" class="text-right">Ngưỡng</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(lowStockBooks)}">
+                        <td colspan="5" style="text-align: center; color: var(--text-muted);">Không có đầu sách nào dưới ngưỡng cảnh báo.</td>
+                    </tr>
+                    <tr th:each="book : ${lowStockBooks}">
+                        <td class="mono" style="white-space: nowrap;" th:text="${book.isbn13}">978...</td>
+                        <td>
+                            <button type="button"
+                                    class="btn-link-isbn"
+                                    th:data-isbn="${book.isbn13}"
+                                    style="background:none;border:0;padding:0;text-align:left;cursor:pointer;color:var(--primary);font-weight:600;font-family:inherit;">
+                                <span th:text="${book.title}">Tên sách</span>
+                            </button>
+                        </td>
+                        <td style="white-space: nowrap;"><span class="badge badge-neutral mono" th:text="${book.shelfLocation}">A1-01</span></td>
+                        <td class="text-right" style="white-space: nowrap;">
+                            <span class="badge badge-danger" th:text="${book.stockQuantity}">0</span>
+                        </td>
+                        <td class="text-right" style="white-space: nowrap;" th:text="${book.minStockLevel}">10</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card" aria-labelledby="recent-tx-title">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h2 id="recent-tx-title" style="margin: 0;">Phiếu kho gần đây (In nhanh)</h2>
+                <a th:href="@{/admin/transactions}" style="font-size: 0.88rem; font-weight: 600;">Xem tất cả →</a>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="recent-tx-title" class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Mã phiếu</th>
+                        <th scope="col">Người lập</th>
+                        <th scope="col">Loại</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col" class="text-right">In phiếu</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(recentTransactions)}">
+                        <td colspan="5" style="text-align: center; color: var(--text-muted);">Chưa có phiếu kho nào.</td>
+                    </tr>
+                    <tr th:each="tx : ${recentTransactions}">
+                        <td class="mono" style="white-space: nowrap;"><strong th:text="${tx.code}">IN-001</strong></td>
+                        <td style="white-space: nowrap;" th:text="${tx.createdByName}">Nhân viên</td>
+                        <td style="white-space: nowrap;"><span class="badge badge-neutral" th:text="${tx.type}">INBOUND</span></td>
+                        <td style="white-space: nowrap;">
+                            <span class="badge"
+                                  th:classappend="${tx.status.name() == 'COMPLETED'} ? ' badge-success' : (${tx.status.name() == 'PENDING'} ? ' badge-warning' : ' badge-danger')"
+                                  th:text="${tx.status}">PENDING</span>
+                        </td>
+                        <td class="text-right" style="white-space: nowrap;">
+                            <a th:href="@{'/admin/transactions/' + ${tx.id} + '/print'}" class="btn btn-outline btn-sm">In phiếu</a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+
+<script th:src="@{/webjars/jquery/3.7.1/jquery.min.js}"></script>
+<script th:src="@{/js/quick-check.js}"></script>
+</body>
+</html>

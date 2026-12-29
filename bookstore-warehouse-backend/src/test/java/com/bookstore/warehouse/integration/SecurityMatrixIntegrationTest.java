@@ -1,0 +1,197 @@
+package com.bookstore.warehouse.integration;
+
+import com.bookstore.warehouse.dto.request.LoginRequest;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.MySQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Testcontainers
+class SecurityMatrixIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.0")
+            .withDatabaseName("bookstore_wms_sec_test")
+            .withUsername("test_user")
+            .withPassword("test_pass");
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Test
+    void apiWithoutJwtToken_returns401Json() throws Exception {
+        mockMvc.perform(get("/api/v1/books"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void jwtLoginAndRefreshTokenFlow_worksEndToEnd() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("admin", "admin123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andReturn();
+
+        JsonNode data = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("data");
+        String accessToken = data.get("accessToken").asText();
+        String refreshToken = data.get("refreshToken").asText();
+
+        mockMvc.perform(get("/api/v1/books")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").isArray());
+
+        MvcResult refreshResult = mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andReturn();
+
+        String newRefreshToken = objectMapper.readTree(refreshResult.getResponse().getContentAsString())
+                .get("data").get("refreshToken").asText();
+        assertThat(newRefreshToken).isNotEqualTo(refreshToken);
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = "STAFF")
+    void staffRole_cannotApproveTransactionsOrManageBooksOrViewLogs() throws Exception {
+        mockMvc.perform(put("/api/v1/transactions/1/approve"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/v1/transactions/1/cancel"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/books/1/logs"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/users"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "isbn13": "9786041000995",
+                                  "sku": "BK-DENIED",
+                                  "title": "Blocked Book",
+                                  "author": "Author",
+                                  "categoryId": 1,
+                                  "shelfLocation": "Z1-01",
+                                  "minStockLevel": 5,
+                                  "unitPrice": 50000
+                                }
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "manager", roles = "MANAGER")
+    void managerRole_cannotManageUsersOrDeleteBooks() throws Exception {
+        mockMvc.perform(get("/api/v1/users"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/v1/books/1"))
+                .andExpect(status().isForbidden());
+
+        // Manager CAN view stock card logs
+        mockMvc.perform(get("/api/v1/books/1/logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+    }
+
+    @Test
+    void ajaxEndpoints_enforceSessionAndCsrfProtection() throws Exception {
+        // Unauthenticated AJAX call -> 401 JSON (not 302 login redirect)
+        mockMvc.perform(get("/ajax/books/lookup").param("isbn", "9786041000018"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = "STAFF")
+    void ajaxEndpoints_workWithSessionAndRequireCsrfForPatch() throws Exception {
+        // GET lookup under Web MVC chain works for STAFF
+        mockMvc.perform(get("/ajax/books/lookup").param("isbn", "9786041000018"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.isbn13").value("9786041000018"));
+
+        // PATCH without CSRF token must be blocked with 403 Forbidden
+        mockMvc.perform(patch("/ajax/books/1/location")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shelfLocation\":\"A9-99\"}"))
+                .andExpect(status().isForbidden());
+
+        // PATCH with valid CSRF token succeeds and updates shelf location
+        mockMvc.perform(patch("/ajax/books/1/location")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shelfLocation\":\"A1-09\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shelfLocation").value("A1-09"));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void duplicateIsbnReturns409AndInvalidIsbnReturns400() throws Exception {
+        // Duplicate ISBN -> 409 Conflict
+        mockMvc.perform(post("/api/v1/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "isbn13": "9786041000018",
+                                  "sku": "BK-DUP-001",
+                                  "title": "Duplicate ISBN",
+                                  "author": "Tester",
+                                  "categoryId": 1,
+                                  "shelfLocation": "A1-05",
+                                  "minStockLevel": 5,
+                                  "unitPrice": 50000
+                                }
+                                """))
+                .andExpect(status().isConflict());
+
+        // Invalid ISBN check digit -> 400 Bad Request
+        mockMvc.perform(post("/api/v1/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "isbn13": "9786041000019",
+                                  "sku": "BK-BAD-ISBN",
+                                  "title": "Invalid ISBN",
+                                  "author": "Tester",
+                                  "categoryId": 1,
+                                  "shelfLocation": "A1-05",
+                                  "minStockLevel": 5,
+                                  "unitPrice": 50000
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.isbn13").isNotEmpty());
+    }
+}

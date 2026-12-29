@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${'In phiếu ' + tx.code + ' — Bookstore WMS'}">In phiếu kho</title>
+    <link rel="stylesheet" th:href="@{/css/mvc.css}">
+</head>
+<body>
+<div class="no-print topbar">
+    <div class="brand">
+        <span>Bookstore WMS — In chứng từ kho</span>
+    </div>
+    <div style="display: flex; gap: 0.6rem;">
+        <a th:href="@{/admin/transactions}" class="btn btn-ghost-light">← Quay lại danh sách</a>
+        <button type="button" id="btn-print-slip" class="btn btn-primary btn-sm">In phiếu (Ctrl+P)</button>
+    </div>
+</div>
+
+<main class="print-sheet">
+    <div class="print-header">
+        <div>
+            <h1 style="margin: 0; font-size: 1.45rem;">HỆ THỐNG QUẢN LÝ KHO NHÀ SÁCH (BOOKSTORE WMS)</h1>
+            <p class="subtitle" style="margin: 0.25rem 0 0;">Chứng từ nghiệp vụ kho hàng tập trung</p>
+        </div>
+        <div style="text-align: right;">
+            <div style="font-size: 0.85rem; color: var(--text-muted);">Mã chứng từ</div>
+            <div class="mono" style="font-size: 1.2rem; font-weight: 700;" th:text="${tx.code}">IN-001</div>
+            <span class="badge"
+                  th:classappend="${tx.status.name() == 'COMPLETED'} ? ' badge-success' : (${tx.status.name() == 'PENDING'} ? ' badge-warning' : ' badge-danger')"
+                  th:text="${tx.status}">COMPLETED</span>
+        </div>
+    </div>
+
+    <div style="text-align: center; margin-bottom: 1.25rem;">
+        <h2 style="margin: 0; font-size: 1.35rem; text-transform: uppercase;"
+            th:text="${tx.type.name() == 'INBOUND' ? 'PHIẾU NHẬP KHO SÁCH' : (tx.type.name() == 'OUTBOUND' ? 'PHIẾU XUẤT KHO SÁCH' : 'BIÊN BẢN KIỂM KÊ & ĐIỀU CHỈNH KHO')}">
+            PHIẾU KHO
+        </h2>
+    </div>
+
+    <div class="book-result-grid" style="margin-bottom: 1.25rem;">
+        <div>
+            <div class="meta-label">Người lập phiếu</div>
+            <div class="meta-value" style="font-size: 0.96rem;" th:text="${tx.createdByName}">Nhân viên</div>
+        </div>
+        <div>
+            <div class="meta-label">Người duyệt</div>
+            <div class="meta-value" style="font-size: 0.96rem;" th:text="${tx.approvedByName != null ? tx.approvedByName : 'Chưa duyệt'}">Quản lý</div>
+        </div>
+        <div th:if="${tx.supplierName != null}">
+            <div class="meta-label">Nhà cung cấp</div>
+            <div class="meta-value" style="font-size: 0.96rem;" th:text="${tx.supplierName}">NCC</div>
+        </div>
+        <div th:if="${tx.outboundReason != null}">
+            <div class="meta-label">Lý do xuất kho</div>
+            <div class="meta-value" style="font-size: 0.96rem;" th:text="${tx.outboundReason}">RETAIL_COUNTER</div>
+        </div>
+        <div th:if="${tx.auditScope != null}">
+            <div class="meta-label">Phạm vi kiểm kê</div>
+            <div class="meta-value" style="font-size: 0.96rem;" th:text="${tx.auditScope}">Toàn kho</div>
+        </div>
+        <div>
+            <div class="meta-label">Ghi chú</div>
+            <div class="meta-value" style="font-size: 0.92rem; font-weight: 500;" th:text="${tx.note != null ? tx.note : '—'}">—</div>
+        </div>
+    </div>
+
+    <table class="data-table" style="border: 1px solid var(--border);">
+        <thead>
+        <tr>
+            <th scope="col">STT</th>
+            <th scope="col">ISBN-13</th>
+            <th scope="col">SKU</th>
+            <th scope="col">Tên sách</th>
+            <th scope="col">Vị trí kệ</th>
+            <th scope="col" class="text-right" th:if="${tx.type.name() == 'ADJUSTMENT'}">Tồn hệ thống</th>
+            <th scope="col" class="text-right" th:if="${tx.type.name() == 'ADJUSTMENT'}">Đếm thực tế</th>
+            <th scope="col" class="text-right" th:text="${tx.type.name() == 'ADJUSTMENT' ? 'Chênh lệch' : 'Số lượng'}">SL</th>
+            <th scope="col" class="text-right">Đơn giá (₫)</th>
+            <th scope="col" class="text-right">Thành tiền (₫)</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="item, stat : ${tx.items}">
+            <td th:text="${stat.count}">1</td>
+            <td class="mono" style="white-space: nowrap;" th:text="${item.isbn13}">978...</td>
+            <td class="mono" style="white-space: nowrap;" th:text="${item.sku}">SKU</td>
+            <td>
+                <div th:text="${item.bookTitle}">Tên sách</div>
+                <div th:if="${item.varianceReason != null}" style="font-size: 0.8rem; color: var(--warning);" th:text="${'Lý do: ' + item.varianceReason}"></div>
+            </td>
+            <td class="mono" th:text="${item.shelfLocation}">A1-01</td>
+            <td class="text-right" th:if="${tx.type.name() == 'ADJUSTMENT'}" th:text="${item.systemQuantity}">0</td>
+            <td class="text-right" th:if="${tx.type.name() == 'ADJUSTMENT'}" th:text="${item.actualQuantity}">0</td>
+            <td class="text-right"><strong th:text="${item.quantity}">10</strong></td>
+            <td class="text-right" th:text="${#numbers.formatDecimal(item.unitCost, 0, 'COMMA', 0, 'POINT')}">0</td>
+            <td class="text-right" th:text="${#numbers.formatDecimal(item.lineTotal, 0, 'COMMA', 0, 'POINT')}">0</td>
+        </tr>
+        </tbody>
+        <tfoot>
+        <tr style="background: #f8fafc; font-weight: 700;">
+            <td th:colspan="${tx.type.name() == 'ADJUSTMENT' ? 7 : 5}" class="text-right">Tổng cộng:</td>
+            <td class="text-right" th:text="${tx.totalQuantity}">0</td>
+            <td></td>
+            <td class="text-right" th:text="${#numbers.formatDecimal(tx.totalAmount, 0, 'COMMA', 0, 'POINT') + ' ₫'}">0 ₫</td>
+        </tr>
+        </tfoot>
+    </table>
+
+    <div class="signatures">
+        <div>
+            <strong>Người lập phiếu</strong>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">(Ký, ghi rõ họ tên)</div>
+            <div class="signature-space"></div>
+            <div th:text="${tx.createdByName}"></div>
+        </div>
+        <div>
+            <strong>Thủ kho giao / nhận</strong>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">(Ký, ghi rõ họ tên)</div>
+            <div class="signature-space"></div>
+        </div>
+        <div>
+            <strong>Quản lý phê duyệt</strong>
+            <div style="font-size: 0.8rem; color: var(--text-muted);">(Ký, ghi rõ họ tên)</div>
+            <div class="signature-space"></div>
+            <div th:text="${tx.approvedByName != null ? tx.approvedByName : ''}"></div>
+        </div>
+    </div>
+</main>
+
+<script th:src="@{/webjars/jquery/3.7.1/jquery.min.js}"></script>
+<script>
+    $(function () {
+        $('#btn-print-slip').on('click', function () {
+            window.print();
+        });
+    });
+</script>
+</body>
+</html>
