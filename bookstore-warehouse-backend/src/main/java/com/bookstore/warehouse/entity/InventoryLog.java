@@ -1,14 +1,11 @@
 package com.bookstore.warehouse.entity;
 
 import jakarta.persistence.*;
-import org.springframework.data.annotation.CreatedDate;
-import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.Instant;
 
 @Entity
 @Table(name = "inventory_logs")
-@EntityListeners(AuditingEntityListener.class)
 public class InventoryLog {
 
     @Id
@@ -36,12 +33,18 @@ public class InventoryLog {
     @JoinColumn(name = "performed_by", nullable = false)
     private User performedBy;
 
-    @Column(length = 255)
+    @Column(length = 500)
     private String note;
 
-    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    @PrePersist
+    void prePersist() {
+        if (this.createdAt == null) {
+            this.createdAt = Instant.now();
+        }
+    }
 
     public InventoryLog() {
     }

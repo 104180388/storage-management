@@ -5,7 +5,7 @@ import { extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { LowStockBadge, StockLevelMeter, TypeBadge } from '../../components/LowStockBadge';
 import Pagination from '../../components/Pagination';
-import { formatCurrency, formatDateTime } from '../../utils/format';
+import { formatCompactVnd, formatCurrency, formatDateTime } from '../../utils/format';
 
 export default function ReportsPage() {
   const { isManagerOrAdmin } = useAuth();
@@ -22,36 +22,41 @@ export default function ReportsPage() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     setError('');
     setLoading(true);
 
     if (tab === 'low-stock') {
       reportsApi
         .lowStock()
-        .then(setLowStock)
-        .catch((e) => setError(extractErrorMessage(e)))
-        .finally(() => setLoading(false));
+        .then((res) => { if (active) setLowStock(res); })
+        .catch((e) => { if (active) setError(extractErrorMessage(e)); })
+        .finally(() => { if (active) setLoading(false); });
     } else if (tab === 'slow-moving' && isManagerOrAdmin) {
       reportsApi
         .slowMoving(slowDays)
-        .then(setSlowMoving)
-        .catch((e) => setError(extractErrorMessage(e)))
-        .finally(() => setLoading(false));
+        .then((res) => { if (active) setSlowMoving(res); })
+        .catch((e) => { if (active) setError(extractErrorMessage(e)); })
+        .finally(() => { if (active) setLoading(false); });
     } else if (tab === 'valuation' && isManagerOrAdmin) {
       reportsApi
         .valuation()
-        .then(setValuation)
-        .catch((e) => setError(extractErrorMessage(e)))
-        .finally(() => setLoading(false));
+        .then((res) => { if (active) setValuation(res); })
+        .catch((e) => { if (active) setError(extractErrorMessage(e)); })
+        .finally(() => { if (active) setLoading(false); });
     } else if (tab === 'logs' && isManagerOrAdmin) {
       reportsApi
         .logs({ page: logPageNum, size: 20 })
-        .then(setLogsPage)
-        .catch((e) => setError(extractErrorMessage(e)))
-        .finally(() => setLoading(false));
+        .then((res) => { if (active) setLogsPage(res); })
+        .catch((e) => { if (active) setError(extractErrorMessage(e)); })
+        .finally(() => { if (active) setLoading(false); });
     } else {
       setLoading(false);
     }
+
+    return () => {
+      active = false;
+    };
   }, [tab, slowDays, logPageNum, isManagerOrAdmin]);
 
   return (
@@ -179,6 +184,8 @@ export default function ReportsPage() {
           <div className="card-header">
             <h2>Sách tồn đọng không có lượt xuất trong {slowDays} ngày qua ({slowMoving.length})</h2>
             <select
+              id="slow-moving-days"
+              name="slowDays"
               aria-label="Số ngày không phát sinh xuất kho"
               value={slowDays}
               onChange={(e) => setSlowDays(Number(e.target.value))}
@@ -242,9 +249,15 @@ export default function ReportsPage() {
         </section>
       )}
 
+      {tab === 'valuation' && isManagerOrAdmin && !valuation && loading && (
+        <div className="center-state" role="status">
+          Đang tính toán giá trị tồn kho...
+        </div>
+      )}
+
       {tab === 'valuation' && isManagerOrAdmin && valuation && (
         <>
-          <div className="kpi-grid">
+          <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             <div className="kpi-card">
               <div className="kpi-label">Tổng đầu sách</div>
               <div className="kpi-value">{valuation.totalTitles}</div>
@@ -263,10 +276,16 @@ export default function ReportsPage() {
             <h2 style={{ marginTop: 0 }}>Giá trị tồn kho theo Thể loại</h2>
             <div style={{ width: '100%', height: 280, marginBottom: '1.25rem' }}>
               <ResponsiveContainer>
-                <BarChart data={valuation.categories} margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>
+                <BarChart data={valuation.categories} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="categoryName" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    width={64}
+                    tickFormatter={formatCompactVnd}
+                    tick={{ fill: 'var(--text-muted)', fontSize: 12 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <Tooltip
                     formatter={(val) => formatCurrency(val)}
                     contentStyle={{
@@ -317,7 +336,7 @@ export default function ReportsPage() {
             <h2>Sổ cái lịch sử biến động tồn kho ({logsPage.totalElements} dòng)</h2>
           </div>
           <div tabIndex={0} role="region" aria-label="Nhật ký biến động toàn kho" className="table-wrapper">
-            <table className="data-table">
+            <table className="data-table data-table-compact">
               <thead>
                 <tr>
                   <th scope="col">Thời gian</th>
@@ -325,8 +344,7 @@ export default function ReportsPage() {
                   <th scope="col">Mã phiếu</th>
                   <th scope="col">Loại</th>
                   <th scope="col" className="text-right">Biến động</th>
-                  <th scope="col" className="text-right">Tồn trước</th>
-                  <th scope="col" className="text-right">Tồn sau</th>
+                  <th scope="col" className="text-right">Tồn (Trước → Sau)</th>
                   <th scope="col">Người duyệt</th>
                   <th scope="col">Ghi chú</th>
                 </tr>
@@ -334,20 +352,20 @@ export default function ReportsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={9} className="text-center muted">
+                    <td colSpan={8} className="text-center muted">
                       Đang tải sổ cái...
                     </td>
                   </tr>
                 ) : logsPage.content.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="text-center muted">
+                    <td colSpan={8} className="text-center muted">
                       Chưa có bản ghi lịch sử nào.
                     </td>
                   </tr>
                 ) : (
                   logsPage.content.map((log) => (
                     <tr key={log.id}>
-                      <td className="muted nowrap" style={{ fontSize: '0.82rem' }}>
+                      <td className="muted nowrap" style={{ fontSize: '0.8rem' }}>
                         {formatDateTime(log.createdAt)}
                       </td>
                       <td style={{ fontWeight: 600 }}>{log.bookTitle}</td>
@@ -370,9 +388,8 @@ export default function ReportsPage() {
                           {log.changeAmount > 0 ? `+${log.changeAmount}` : log.changeAmount}
                         </span>
                       </td>
-                      <td className="text-right mono nowrap">{log.quantityBefore}</td>
                       <td className="text-right mono nowrap">
-                        <strong>{log.quantityAfter}</strong>
+                        <span className="muted">{log.quantityBefore}</span> → <strong>{log.quantityAfter}</strong>
                       </td>
                       <td className="nowrap">{log.performedByName}</td>
                       <td className="muted">{log.note || '—'}</td>

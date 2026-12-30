@@ -63,7 +63,7 @@ public class AuthService {
 
     @Transactional
     public AuthResponse refresh(RefreshTokenRequest request) {
-        RefreshToken existing = refreshTokenRepository.findByToken(request.refreshToken().trim())
+        RefreshToken existing = refreshTokenRepository.findByTokenForUpdate(request.refreshToken().trim())
                 .orElseThrow(() -> new BadCredentialsException("Refresh token không hợp lệ"));
 
         if (existing.isRevoked() || existing.getExpiresAt().isBefore(Instant.now())) {

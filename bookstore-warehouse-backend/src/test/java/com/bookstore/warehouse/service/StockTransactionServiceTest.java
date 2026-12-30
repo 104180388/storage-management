@@ -180,6 +180,70 @@ class StockTransactionServiceTest {
     }
 
     @Test
+    void approveAuditAdjustment_whenStockChangedSinceCreation_rejectsStaleSnapshot() {
+        StockTransaction tx = new StockTransaction();
+        tx.setId(201L);
+        tx.setCode("AUD-20261230-STALE");
+        tx.setType(TransactionType.ADJUSTMENT);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        StockTransactionItem item = new StockTransactionItem();
+        item.setId(2L);
+        item.setBook(book);
+        item.setSystemQuantity(5); // Snapshot at creation was 5
+        item.setActualQuantity(3);
+        item.setQuantity(-2);
+        item.setVarianceReason("Hư hỏng");
+        tx.addItem(item);
+
+        // Simulate intermediate inbound changing stock from 5 -> 25 before audit approval
+        book.setStockQuantity(25);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(201L)).thenReturn(Optional.of(tx));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+
+        assertThatThrownBy(() -> service.approveTransaction(201L, "manager"))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("đã thay đổi kể từ lúc lập phiếu kiểm kê");
+
+        assertThat(book.getStockQuantity()).isEqualTo(25);
+        verify(bookRepository, never()).save(any());
+        verify(inventoryLogRepository, never()).save(any());
+    }
+
+    @Test
+    void approveInbound_updatesWeightedAverageUnitPrice() {
+        // Existing stock: 5 units @ 65,000 = 325,000
+        // Inbound: 5 units @ 85,000 = 425,000 -> Total 10 units @ 75,000.00
+        StockTransaction tx = new StockTransaction();
+        tx.setId(202L);
+        tx.setCode("IN-20261230-MAC");
+        tx.setType(TransactionType.INBOUND);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        StockTransactionItem item = new StockTransactionItem();
+        item.setId(3L);
+        item.setBook(book);
+        item.setQuantity(5);
+        item.setUnitCost(new BigDecimal("85000.00"));
+        tx.addItem(item);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(202L)).thenReturn(Optional.of(tx));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+        when(bookRepository.save(any(Book.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findDetailById(202L)).thenReturn(Optional.of(tx));
+
+        service.approveTransaction(202L, "manager");
+
+        assertThat(book.getStockQuantity()).isEqualTo(10);
+        assertThat(book.getUnitPrice()).isEqualByComparingTo("75000.00");
+    }
+
+    @Test
     void isbn13Validator_acceptsValidAndRejectsInvalidCheckDigits() {
         Isbn13Validator validator = new Isbn13Validator();
         assertThat(validator.isValid("9786041000018", null)).isTrue();

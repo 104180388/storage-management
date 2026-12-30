@@ -58,13 +58,14 @@ public class DataInitializer implements ApplicationRunner {
     private void seedSampleTransactions(User admin, User manager, User staff) {
         List<Book> books = bookRepository.findAll(org.springframework.data.domain.Sort.by("id"));
         List<Supplier> suppliers = supplierRepository.findAll(org.springframework.data.domain.Sort.by("id"));
-        if (books.size() < 6 || suppliers.isEmpty()) {
+        if (books.size() < 9 || suppliers.isEmpty()) {
             return;
         }
 
         Instant now = Instant.now();
 
         // 1. Sample COMPLETED Inbound transaction (5 days ago)
+        Instant inboundCompletedAt = now.minus(5, ChronoUnit.DAYS);
         StockTransaction inbound1 = new StockTransaction();
         inbound1.setCode("IN-20261224-0001");
         inbound1.setType(TransactionType.INBOUND);
@@ -73,7 +74,8 @@ public class DataInitializer implements ApplicationRunner {
         inbound1.setCreatedBy(staff);
         inbound1.setApprovedBy(manager);
         inbound1.setNote("Nhập bổ sung sách bán chạy cuối năm từ Fahasa");
-        inbound1.setCompletedAt(now.minus(5, ChronoUnit.DAYS));
+        inbound1.setCreatedAt(inboundCompletedAt.minus(2, ChronoUnit.HOURS));
+        inbound1.setCompletedAt(inboundCompletedAt);
 
         StockTransactionItem inItem1 = new StockTransactionItem();
         inItem1.setBook(books.get(0));
@@ -88,10 +90,11 @@ public class DataInitializer implements ApplicationRunner {
         inbound1.addItem(inItem2);
 
         inbound1 = transactionRepository.save(inbound1);
-        saveLog(books.get(0), inbound1, 30, 12, 42, manager, "Nhập kho theo phiếu IN-20261224-0001");
-        saveLog(books.get(2), inbound1, 40, 15, 55, manager, "Nhập kho theo phiếu IN-20261224-0001");
+        saveLog(books.get(0), inbound1, 30, 12, 42, manager, "Nhập kho theo phiếu IN-20261224-0001", inboundCompletedAt);
+        saveLog(books.get(2), inbound1, 40, 15, 55, manager, "Nhập kho theo phiếu IN-20261224-0001", inboundCompletedAt);
 
         // 2. Sample COMPLETED Outbound transaction (2 days ago)
+        Instant outboundCompletedAt = now.minus(2, ChronoUnit.DAYS);
         StockTransaction outbound1 = new StockTransaction();
         outbound1.setCode("OUT-20261227-0001");
         outbound1.setType(TransactionType.OUTBOUND);
@@ -100,7 +103,8 @@ public class DataInitializer implements ApplicationRunner {
         outbound1.setCreatedBy(staff);
         outbound1.setApprovedBy(manager);
         outbound1.setNote("Xuất sách bổ sung quầy bán lẻ tầng 1");
-        outbound1.setCompletedAt(now.minus(2, ChronoUnit.DAYS));
+        outbound1.setCreatedAt(outboundCompletedAt.minus(1, ChronoUnit.HOURS));
+        outbound1.setCompletedAt(outboundCompletedAt);
 
         StockTransactionItem outItem1 = new StockTransactionItem();
         outItem1.setBook(books.get(1));
@@ -115,8 +119,8 @@ public class DataInitializer implements ApplicationRunner {
         outbound1.addItem(outItem2);
 
         outbound1 = transactionRepository.save(outbound1);
-        saveLog(books.get(1), outbound1, -10, 18, 8, manager, "Xuất quầy bán lẻ theo phiếu OUT-20261227-0001");
-        saveLog(books.get(5), outbound1, -6, 12, 6, manager, "Xuất quầy bán lẻ theo phiếu OUT-20261227-0001");
+        saveLog(books.get(1), outbound1, -10, 18, 8, manager, "Xuất quầy bán lẻ theo phiếu OUT-20261227-0001", outboundCompletedAt);
+        saveLog(books.get(5), outbound1, -6, 12, 6, manager, "Xuất quầy bán lẻ theo phiếu OUT-20261227-0001", outboundCompletedAt);
 
         // 3. Sample PENDING Inbound transaction (waiting for manager approval)
         StockTransaction pendingInbound = new StockTransaction();
@@ -126,6 +130,7 @@ public class DataInitializer implements ApplicationRunner {
         pendingInbound.setSupplier(suppliers.get(Math.min(1, suppliers.size() - 1)));
         pendingInbound.setCreatedBy(staff);
         pendingInbound.setNote("Đề xuất nhập bổ sung đầu sách dưới ngưỡng tồn kho tối thiểu");
+        pendingInbound.setCreatedAt(now.minus(1, ChronoUnit.DAYS));
 
         StockTransactionItem pItem1 = new StockTransactionItem();
         pItem1.setBook(books.get(1));
@@ -149,6 +154,7 @@ public class DataInitializer implements ApplicationRunner {
         pendingOutbound.setOutboundReason(OutboundReason.ONLINE_ORDER);
         pendingOutbound.setCreatedBy(staff);
         pendingOutbound.setNote("Xuất gom đơn hàng thương mại điện tử buổi sáng");
+        pendingOutbound.setCreatedAt(now.minus(6, ChronoUnit.HOURS));
 
         StockTransactionItem poItem = new StockTransactionItem();
         poItem.setBook(books.get(7));
@@ -164,7 +170,7 @@ public class DataInitializer implements ApplicationRunner {
         }
     }
 
-    private void saveLog(Book book, StockTransaction tx, int change, int before, int after, User performer, String note) {
+    private void saveLog(Book book, StockTransaction tx, int change, int before, int after, User performer, String note, Instant createdAt) {
         InventoryLog log = new InventoryLog();
         log.setBook(book);
         log.setTransaction(tx);
@@ -173,6 +179,7 @@ public class DataInitializer implements ApplicationRunner {
         log.setQuantityAfter(after);
         log.setPerformedBy(performer);
         log.setNote(note);
+        log.setCreatedAt(createdAt);
         inventoryLogRepository.save(log);
     }
 }

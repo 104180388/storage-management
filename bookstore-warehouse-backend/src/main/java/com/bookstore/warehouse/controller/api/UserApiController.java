@@ -1,5 +1,6 @@
 package com.bookstore.warehouse.controller.api;
 
+import com.bookstore.warehouse.dto.request.ToggleUserStatusRequest;
 import com.bookstore.warehouse.dto.request.UserCreateRequest;
 import com.bookstore.warehouse.dto.request.UserUpdateRequest;
 import com.bookstore.warehouse.dto.response.ApiResponse;
@@ -14,8 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -33,7 +32,10 @@ public class UserApiController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "createdAt"));
+        Pageable pageable = PageRequest.of(
+                Math.max(0, page),
+                Math.min(Math.max(1, size), 100),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
         return ApiResponse.ok(userService.getUsers(keyword, pageable));
     }
 
@@ -55,10 +57,9 @@ public class UserApiController {
     @PatchMapping("/{id}/status")
     public ApiResponse<UserResponse> toggleStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, Boolean> body,
+            @Valid @RequestBody ToggleUserStatusRequest request,
             Authentication authentication) {
-        boolean active = Boolean.TRUE.equals(body.get("active"));
         return ApiResponse.ok("Cập nhật trạng thái tài khoản thành công",
-                userService.toggleStatus(id, active, authentication.getName()));
+                userService.toggleStatus(id, request.active(), authentication.getName()));
     }
 }

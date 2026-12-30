@@ -24,30 +24,36 @@ import {
 } from 'recharts';
 import { reportsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import { LowStockBadge, StatusBadge, StockLevelMeter, TypeBadge } from '../../components/LowStockBadge';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 
 export default function DashboardPage() {
+  const { isManagerOrAdmin } = useAuth();
   const [data, setData] = useState(null);
   const [days, setDays] = useState(14);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadDashboard = async (rangeDays = days) => {
+  const loadDashboard = async (rangeDays = days, isActive = () => true) => {
     setLoading(true);
     setError('');
     try {
       const res = await reportsApi.dashboard(rangeDays);
-      setData(res);
+      if (isActive()) setData(res);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Không thể tải dữ liệu Dashboard'));
+      if (isActive()) setError(extractErrorMessage(err, 'Không thể tải dữ liệu Dashboard'));
     } finally {
-      setLoading(false);
+      if (isActive()) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadDashboard(days);
+    let active = true;
+    loadDashboard(days, () => active);
+    return () => {
+      active = false;
+    };
   }, [days]);
 
   const flowTotals = useMemo(() => {
@@ -75,6 +81,8 @@ export default function DashboardPage() {
         </div>
         <div className="btn-group">
           <select
+            id="dashboard-days-range"
+            name="days"
             aria-label="Khoảng thời gian biểu đồ"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
@@ -103,7 +111,10 @@ export default function DashboardPage() {
         </div>
       ) : data ? (
         <>
-          <section className="kpi-grid" aria-label="Chỉ số kho hàng">
+          <section
+            className={`kpi-grid ${!(isManagerOrAdmin && data.totalInventoryValue != null) ? 'kpi-grid-4' : ''}`}
+            aria-label="Chỉ số kho hàng"
+          >
             <Link to="/books" className="kpi-card">
               <div className="kpi-top">
                 <span className="kpi-label">Tổng đầu sách</span>
@@ -137,7 +148,7 @@ export default function DashboardPage() {
               <div className="kpi-sub">Chạm / dưới ngưỡng tối thiểu</div>
             </Link>
 
-            <Link to="/inbound" className="kpi-card">
+            <Link to="/inbound?status=PENDING" className="kpi-card">
               <div className="kpi-top">
                 <span className="kpi-label">Phiếu chờ duyệt</span>
                 <span className="kpi-icon amber" aria-hidden="true">
@@ -145,19 +156,21 @@ export default function DashboardPage() {
                 </span>
               </div>
               <div className="kpi-value">{data.pendingTransactionsCount}</div>
-              <div className="kpi-sub">Nhập, xuất &amp; kiểm kê PENDING</div>
+              <div className="kpi-sub">Tổng phiếu PENDING (xem phiếu nhập chờ)</div>
             </Link>
 
-            <Link to="/reports" className="kpi-card accent">
-              <div className="kpi-top">
-                <span className="kpi-label">Giá trị tồn (giá vốn)</span>
-                <span className="kpi-icon sky" aria-hidden="true">
-                  <Coins size={18} />
-                </span>
-              </div>
-              <div className="kpi-value">{formatCurrency(data.totalInventoryValue)}</div>
-              <div className="kpi-sub">Tính theo giá vốn hiện hành</div>
-            </Link>
+            {isManagerOrAdmin && data.totalInventoryValue != null && (
+              <Link to="/reports" className="kpi-card accent">
+                <div className="kpi-top">
+                  <span className="kpi-label">Giá trị tồn (giá vốn)</span>
+                  <span className="kpi-icon sky" aria-hidden="true">
+                    <Coins size={18} />
+                  </span>
+                </div>
+                <div className="kpi-value">{formatCurrency(data.totalInventoryValue)}</div>
+                <div className="kpi-sub">Tính theo giá vốn hiện hành</div>
+              </Link>
+            )}
           </section>
 
           <div className="dashboard-split">

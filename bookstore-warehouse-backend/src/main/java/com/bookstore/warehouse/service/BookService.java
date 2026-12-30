@@ -8,10 +8,12 @@ import com.bookstore.warehouse.dto.response.PageResponse;
 import com.bookstore.warehouse.entity.Book;
 import com.bookstore.warehouse.entity.Category;
 import com.bookstore.warehouse.exception.DuplicateResourceException;
+import com.bookstore.warehouse.exception.InvalidBusinessOperationException;
 import com.bookstore.warehouse.exception.ResourceNotFoundException;
 import com.bookstore.warehouse.repository.BookRepository;
 import com.bookstore.warehouse.repository.CategoryRepository;
 import com.bookstore.warehouse.repository.InventoryLogRepository;
+import com.bookstore.warehouse.repository.StockTransactionItemRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -27,14 +29,17 @@ public class BookService {
     private final BookRepository bookRepository;
     private final CategoryRepository categoryRepository;
     private final InventoryLogRepository inventoryLogRepository;
+    private final StockTransactionItemRepository transactionItemRepository;
 
     public BookService(
             BookRepository bookRepository,
             CategoryRepository categoryRepository,
-            InventoryLogRepository inventoryLogRepository) {
+            InventoryLogRepository inventoryLogRepository,
+            StockTransactionItemRepository transactionItemRepository) {
         this.bookRepository = bookRepository;
         this.categoryRepository = categoryRepository;
         this.inventoryLogRepository = inventoryLogRepository;
+        this.transactionItemRepository = transactionItemRepository;
     }
 
     @Transactional(readOnly = true)
@@ -150,6 +155,15 @@ public class BookService {
     public void softDeleteBook(Long id) {
         Book book = bookRepository.findByIdAndDeletedFalse(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đầu sách ID=" + id));
+        if (book.getStockQuantity() > 0) {
+            throw new InvalidBusinessOperationException(
+                    "Không thể xóa đầu sách đang còn tồn kho (" + book.getStockQuantity()
+                            + " cuốn). Vui lòng xuất kho hoặc kiểm kê điều chỉnh tồn về 0 trước khi xóa.");
+        }
+        if (transactionItemRepository.existsPendingByBookId(id)) {
+            throw new InvalidBusinessOperationException(
+                    "Không thể xóa đầu sách đang nằm trong phiếu kho chờ duyệt (PENDING).");
+        }
         book.setDeleted(true);
         bookRepository.save(book);
     }

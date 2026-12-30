@@ -194,4 +194,64 @@ class SecurityMatrixIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.isbn13").isNotEmpty());
     }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void booksPagination_isDeterministicWithoutDuplicatesOrMissingBooks() throws Exception {
+        MvcResult page0 = mockMvc.perform(get("/api/v1/books").param("page", "0").param("size", "10"))
+                .andExpect(status().isOk())
+                .andReturn();
+        MvcResult page1 = mockMvc.perform(get("/api/v1/books").param("page", "1").param("size", "10"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode content0 = objectMapper.readTree(page0.getResponse().getContentAsString()).path("data").path("content");
+        JsonNode content1 = objectMapper.readTree(page1.getResponse().getContentAsString()).path("data").path("content");
+        int totalElements = objectMapper.readTree(page0.getResponse().getContentAsString()).path("data").path("totalElements").asInt();
+
+        java.util.Set<Long> seenIds = new java.util.HashSet<>();
+        content0.forEach(n -> seenIds.add(n.get("id").asLong()));
+        content1.forEach(n -> seenIds.add(n.get("id").asLong()));
+
+        assertThat(content0.size() + content1.size()).isEqualTo(totalElements);
+        assertThat(seenIds).hasSize(totalElements);
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = "STAFF")
+    void staffDashboardHidesTotalInventoryValueAndPopulatesRecentTotals() throws Exception {
+        mockMvc.perform(get("/api/v1/reports/dashboard").param("days", "14"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalInventoryValue").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.data.recentTransactions[0].totalItems").value(org.hamcrest.Matchers.greaterThan(0)))
+                .andExpect(jsonPath("$.data.recentTransactions[0].totalQuantity").value(org.hamcrest.Matchers.greaterThan(0)));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void mvcNotFoundRendersHtmlErrorPageInsteadOfJson() throws Exception {
+        mockMvc.perform(get("/admin/transactions/999999/print"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Không tìm thấy phiếu kho ID=999999")));
+
+        mockMvc.perform(get("/admin/transactions"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Nhập kho</option>")))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Chờ duyệt</option>")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void toggleUserStatusWithEmptyBodyReturns400AndDeleteInStockBookReturns400() throws Exception {
+        mockMvc.perform(patch("/api/v1/users/2/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.active").isNotEmpty());
+
+        mockMvc.perform(delete("/api/v1/books/1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("đang còn tồn kho")));
+    }
 }

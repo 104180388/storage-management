@@ -11,6 +11,8 @@ export default function CatalogsPage() {
 
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
@@ -26,6 +28,7 @@ export default function CatalogsPage() {
   const [modalError, setModalError] = useState('');
 
   const loadAll = async () => {
+    setLoading(true);
     setError('');
     try {
       const [cats, sups] = await Promise.all([categoriesApi.list(), suppliersApi.list()]);
@@ -33,6 +36,8 @@ export default function CatalogsPage() {
       setSuppliers(sups);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không thể tải danh mục cơ sở'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -43,6 +48,7 @@ export default function CatalogsPage() {
   const saveCategory = async (e) => {
     e.preventDefault();
     setModalError('');
+    setSaving(true);
     try {
       if (editingCat) {
         await categoriesApi.update(editingCat.id, catForm);
@@ -55,6 +61,8 @@ export default function CatalogsPage() {
       loadAll();
     } catch (err) {
       setModalError(extractErrorMessage(err, 'Không thể lưu thể loại'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -73,6 +81,7 @@ export default function CatalogsPage() {
   const saveSupplier = async (e) => {
     e.preventDefault();
     setModalError('');
+    setSaving(true);
     try {
       if (editingSup) {
         await suppliersApi.update(editingSup.id, supForm);
@@ -85,6 +94,8 @@ export default function CatalogsPage() {
       loadAll();
     } catch (err) {
       setModalError(extractErrorMessage(err, 'Không thể lưu nhà cung cấp'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -177,46 +188,60 @@ export default function CatalogsPage() {
                 </tr>
               </thead>
               <tbody>
-                {categories.map((cat) => (
-                  <tr key={cat.id}>
-                    <td className="mono">
-                      <span className="badge badge-neutral">{cat.code}</span>
+                {loading ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 4 : 3} className="text-center muted">
+                      Đang tải thể loại...
                     </td>
-                    <td>
-                      <strong>{cat.name}</strong>
+                  </tr>
+                ) : categories.length === 0 ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 4 : 3} className="text-center muted">
+                      Chưa có thể loại sách nào.
                     </td>
-                    <td className="muted">{cat.description || '—'}</td>
-                    {isManagerOrAdmin && (
-                      <td className="text-right">
-                        <div className="btn-group">
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            aria-label={`Sửa thể loại ${cat.name}`}
-                            onClick={() => {
-                              setModalError('');
-                              setEditingCat(cat);
-                              setCatForm({ name: cat.name, code: cat.code, description: cat.description || '' });
-                              setCatModal(true);
-                            }}
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          {isAdmin && (
+                  </tr>
+                ) : (
+                  categories.map((cat) => (
+                    <tr key={cat.id}>
+                      <td className="mono">
+                        <span className="badge badge-neutral">{cat.code}</span>
+                      </td>
+                      <td>
+                        <strong>{cat.name}</strong>
+                      </td>
+                      <td className="muted">{cat.description || '—'}</td>
+                      {isManagerOrAdmin && (
+                        <td className="text-right">
+                          <div className="btn-group">
                             <button
                               type="button"
-                              className="btn btn-danger btn-sm"
-                              aria-label={`Xóa thể loại ${cat.name}`}
-                              onClick={() => deleteCategory(cat)}
+                              className="btn btn-outline btn-sm"
+                              aria-label={`Sửa thể loại ${cat.name}`}
+                              onClick={() => {
+                                setModalError('');
+                                setEditingCat(cat);
+                                setCatForm({ name: cat.name, code: cat.code, description: cat.description || '' });
+                                setCatModal(true);
+                              }}
                             >
-                              <Trash2 size={14} />
+                              <Edit2 size={14} />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                aria-label={`Xóa thể loại ${cat.name}`}
+                                onClick={() => deleteCategory(cat)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -236,52 +261,66 @@ export default function CatalogsPage() {
                 </tr>
               </thead>
               <tbody>
-                {suppliers.map((sup) => (
-                  <tr key={sup.id}>
-                    <td>
-                      <strong>{sup.name}</strong>
+                {loading ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 6 : 5} className="text-center muted">
+                      Đang tải nhà cung cấp...
                     </td>
-                    <td className="mono nowrap">{sup.taxCode || '—'}</td>
-                    <td className="nowrap">{sup.phone || '—'}</td>
-                    <td className="nowrap muted">{sup.email || '—'}</td>
-                    <td className="muted">{sup.address || '—'}</td>
-                    {isManagerOrAdmin && (
-                      <td className="text-right nowrap">
-                        <div className="btn-group-nowrap">
-                          <button
-                            type="button"
-                            className="btn btn-outline btn-sm"
-                            aria-label={`Sửa nhà cung cấp ${sup.name}`}
-                            onClick={() => {
-                              setModalError('');
-                              setEditingSup(sup);
-                              setSupForm({
-                                name: sup.name,
-                                phone: sup.phone || '',
-                                email: sup.email || '',
-                                address: sup.address || '',
-                                taxCode: sup.taxCode || '',
-                              });
-                              setSupModal(true);
-                            }}
-                          >
-                            <Edit2 size={14} />
-                          </button>
-                          {isAdmin && (
+                  </tr>
+                ) : suppliers.length === 0 ? (
+                  <tr>
+                    <td colSpan={isManagerOrAdmin ? 6 : 5} className="text-center muted">
+                      Chưa có nhà cung cấp nào.
+                    </td>
+                  </tr>
+                ) : (
+                  suppliers.map((sup) => (
+                    <tr key={sup.id}>
+                      <td>
+                        <strong>{sup.name}</strong>
+                      </td>
+                      <td className="mono nowrap">{sup.taxCode || '—'}</td>
+                      <td className="nowrap">{sup.phone || '—'}</td>
+                      <td className="nowrap muted">{sup.email || '—'}</td>
+                      <td className="muted">{sup.address || '—'}</td>
+                      {isManagerOrAdmin && (
+                        <td className="text-right nowrap">
+                          <div className="btn-group-nowrap">
                             <button
                               type="button"
-                              className="btn btn-danger btn-sm"
-                              aria-label={`Xóa nhà cung cấp ${sup.name}`}
-                              onClick={() => deleteSupplier(sup)}
+                              className="btn btn-outline btn-sm"
+                              aria-label={`Sửa nhà cung cấp ${sup.name}`}
+                              onClick={() => {
+                                setModalError('');
+                                setEditingSup(sup);
+                                setSupForm({
+                                  name: sup.name,
+                                  phone: sup.phone || '',
+                                  email: sup.email || '',
+                                  address: sup.address || '',
+                                  taxCode: sup.taxCode || '',
+                                });
+                                setSupModal(true);
+                              }}
                             >
-                              <Trash2 size={14} />
+                              <Edit2 size={14} />
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                className="btn btn-danger btn-sm"
+                                aria-label={`Xóa nhà cung cấp ${sup.name}`}
+                                onClick={() => deleteSupplier(sup)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -337,8 +376,8 @@ export default function CatalogsPage() {
             <button type="button" className="btn btn-outline" onClick={() => setCatModal(false)}>
               Hủy
             </button>
-            <button type="submit" className="btn btn-primary">
-              Lưu
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu'}
             </button>
           </div>
         </form>
@@ -413,8 +452,8 @@ export default function CatalogsPage() {
             <button type="button" className="btn btn-outline" onClick={() => setSupModal(false)}>
               Hủy
             </button>
-            <button type="submit" className="btn btn-primary">
-              Lưu
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu'}
             </button>
           </div>
         </form>

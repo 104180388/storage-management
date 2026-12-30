@@ -6,6 +6,20 @@ export function formatCurrency(value) {
   }).format(Number(value || 0));
 }
 
+export function formatCompactVnd(value) {
+  const num = Number(value || 0);
+  if (Math.abs(num) >= 1_000_000_000) {
+    return `${(num / 1_000_000_000).toFixed(1).replace(/\.0$/, '')} tỷ`;
+  }
+  if (Math.abs(num) >= 1_000_000) {
+    return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')} tr`;
+  }
+  if (Math.abs(num) >= 1_000) {
+    return `${Math.round(num / 1_000)} k`;
+  }
+  return String(Math.round(num));
+}
+
 export function formatDateTime(iso) {
   if (!iso) return '—';
   return new Intl.DateTimeFormat('vi-VN', {

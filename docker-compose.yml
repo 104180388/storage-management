@@ -14,13 +14,13 @@ services:
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
-      - --default-authentication-plugin=mysql_native_password
     volumes:
       - bookstore_wms_mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -P 3306 --protocol=TCP -u $$MYSQL_USER -D $$MYSQL_DATABASE -e 'SELECT 1' >/dev/null 2>&1"]
       interval: 5s
       timeout: 5s
+      start_period: 20s
       retries: 20
 
   backend:
@@ -34,12 +34,13 @@ services:
         condition: service_healthy
     environment:
       SERVER_PORT: 8080
-      DB_URL: jdbc:mysql://mysql:3306/bookstore_wms?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      DB_URL: jdbc:mysql://mysql:3306/bookstore_wms?useSSL=false&serverTimezone=UTC&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
       DB_USERNAME: wms_user
       DB_PASSWORD: wms_password
       CORS_ALLOWED_ORIGINS: http://localhost:*,http://127.0.0.1:*
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
       JWT_SECRET: ${JWT_SECRET:-9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b}
+      THYMELEAF_CACHE: "true"
       TZ: Asia/Ho_Chi_Minh
     ports:
       - "8080:8080"

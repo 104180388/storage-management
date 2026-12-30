@@ -40,9 +40,10 @@ public class BookApiController {
             case "title", "author", "isbn13", "sku", "shelfLocation", "stockQuantity", "unitPrice", "createdAt", "updatedAt" -> sortBy;
             default -> "updatedAt";
         };
-        Sort sort = "asc".equalsIgnoreCase(sortDir)
+        Sort sort = ("asc".equalsIgnoreCase(sortDir)
                 ? Sort.by(Sort.Direction.ASC, safeSortBy)
-                : Sort.by(Sort.Direction.DESC, safeSortBy);
+                : Sort.by(Sort.Direction.DESC, safeSortBy))
+                .and(Sort.by(Sort.Direction.DESC, "id"));
         Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 100), sort);
         return ApiResponse.ok(bookService.searchBooks(keyword, categoryId, shelfZone, lowStockOnly, pageable));
     }

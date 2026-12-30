@@ -59,7 +59,8 @@ apiClient.interceptors.response.use(
     const status = error.response?.status;
     const isAuthPath =
       originalRequest?.url?.includes('/auth/login') ||
-      originalRequest?.url?.includes('/auth/refresh');
+      originalRequest?.url?.includes('/auth/refresh') ||
+      originalRequest?.url?.includes('/auth/logout');
 
     if (status === 401 && !originalRequest?._retry && !isAuthPath) {
       const stored = getStoredAuth();
@@ -68,6 +69,8 @@ apiClient.interceptors.response.use(
         window.dispatchEvent(new Event('bwms:unauthorized'));
         return Promise.reject(error);
       }
+
+      originalRequest._retry = true;
 
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
@@ -78,13 +81,14 @@ apiClient.interceptors.response.use(
         });
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
-        const res = await axios.post(`${API_BASE_URL}/auth/refresh`, {
-          refreshToken: stored.refreshToken,
-        });
+        const res = await axios.post(
+          `${API_BASE_URL}/auth/refresh`,
+          { refreshToken: stored.refreshToken },
+          { timeout: 15000 }
+        );
         const newAuth = res.data?.data;
         if (!newAuth?.accessToken) {
           throw new Error('Refresh response missing token');

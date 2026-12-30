@@ -6,6 +6,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,8 +34,11 @@ public class ReportApiController {
     @GetMapping("/dashboard")
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
     public ApiResponse<DashboardSummaryResponse> getDashboardSummary(
-            @RequestParam(defaultValue = "14") int days) {
-        return ApiResponse.ok(reportService.getDashboardSummary(days));
+            @RequestParam(defaultValue = "14") int days,
+            Authentication authentication) {
+        boolean includeValuation = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_MANAGER".equals(a.getAuthority()));
+        return ApiResponse.ok(reportService.getDashboardSummary(days, includeValuation));
     }
 
     @GetMapping("/slow-moving")

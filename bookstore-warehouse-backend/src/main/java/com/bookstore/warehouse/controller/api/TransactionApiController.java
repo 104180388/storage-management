@@ -42,7 +42,7 @@ public class TransactionApiController {
         Pageable pageable = PageRequest.of(
                 Math.max(0, page),
                 Math.min(Math.max(1, size), 100),
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
         return ApiResponse.ok(transactionService.searchTransactions(type, status, keyword, fromDate, toDate, pageable));
     }
 

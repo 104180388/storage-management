@@ -1,6 +1,7 @@
 package com.bookstore.warehouse.dto.request;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -15,6 +16,7 @@ public record TransactionItemRequest(
         Integer quantity,
 
         @DecimalMin(value = "0.0", inclusive = true, message = "Đơn giá phải >= 0")
+        @Digits(integer = 12, fraction = 2, message = "Đơn giá vượt quá phạm vi cho phép")
         BigDecimal unitCost,
 
         @Min(value = 0, message = "Số lượng thực tế kiểm kê phải >= 0")

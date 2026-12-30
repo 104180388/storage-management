@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -127,6 +128,10 @@ public class StockTransactionService {
             }
             supplier = supplierRepository.findById(request.supplierId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp ID=" + request.supplierId()));
+        } else if (request.type() == TransactionType.ADJUSTMENT) {
+            if (request.supplierId() != null) {
+                throw new InvalidBusinessOperationException("Phiếu kiểm kê không được gắn nhà cung cấp");
+            }
         } else if (request.supplierId() != null) {
             supplier = supplierRepository.findById(request.supplierId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp ID=" + request.supplierId()));
@@ -222,6 +227,19 @@ public class StockTransactionService {
                 case INBOUND -> {
                     changeAmount = item.getQuantity();
                     qtyAfter = qtyBefore + changeAmount;
+                    if (item.getUnitCost() != null && item.getUnitCost().compareTo(BigDecimal.ZERO) > 0 && changeAmount > 0) {
+                        BigDecimal currentPrice = lockedBook.getUnitPrice() != null ? lockedBook.getUnitPrice() : BigDecimal.ZERO;
+                        BigDecimal newUnitPrice;
+                        if (qtyBefore <= 0) {
+                            newUnitPrice = item.getUnitCost().setScale(2, RoundingMode.HALF_UP);
+                        } else {
+                            BigDecimal existingValue = currentPrice.multiply(BigDecimal.valueOf(qtyBefore));
+                            BigDecimal inboundValue = item.getUnitCost().multiply(BigDecimal.valueOf(changeAmount));
+                            newUnitPrice = existingValue.add(inboundValue)
+                                    .divide(BigDecimal.valueOf(qtyAfter), 2, RoundingMode.HALF_UP);
+                        }
+                        lockedBook.setUnitPrice(newUnitPrice);
+                    }
                     logNote = "Nhập kho phiếu " + tx.getCode();
                 }
                 case OUTBOUND -> {
@@ -240,6 +258,13 @@ public class StockTransactionService {
                             + ") phiếu " + tx.getCode();
                 }
                 case ADJUSTMENT -> {
+                    if (item.getSystemQuantity() != null && !item.getSystemQuantity().equals(qtyBefore)) {
+                        throw new InvalidBusinessOperationException(
+                                "Tồn kho hệ thống của sách \"" + lockedBook.getTitle()
+                                        + "\" đã thay đổi kể từ lúc lập phiếu kiểm kê (lúc lập: "
+                                        + item.getSystemQuantity() + ", hiện tại: " + qtyBefore
+                                        + "). Vui lòng hủy phiếu và lập biên bản kiểm đếm lại.");
+                    }
                     int actualQty = item.getActualQuantity() != null ? item.getActualQuantity() : qtyBefore;
                     if (actualQty < 0) {
                         throw new InvalidBusinessOperationException("Số lượng thực tế kiểm kê không được âm");
@@ -264,7 +289,7 @@ public class StockTransactionService {
             log.setQuantityBefore(qtyBefore);
             log.setQuantityAfter(qtyAfter);
             log.setPerformedBy(approver);
-            log.setNote(logNote);
+            log.setNote(truncate(logNote, 500));
             inventoryLogRepository.save(log);
         }
 
@@ -310,5 +335,12 @@ public class StockTransactionService {
 
     private String trimToNull(String value) {
         return (value == null || value.isBlank()) ? null : value.trim();
+    }
+
+    private String truncate(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength);
     }
 }

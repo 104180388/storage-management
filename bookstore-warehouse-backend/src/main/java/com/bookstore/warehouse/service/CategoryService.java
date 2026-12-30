@@ -70,8 +70,8 @@ public class CategoryService {
     public void deleteCategory(Long id) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thể loại ID=" + id));
-        if (bookRepository.existsByCategoryIdAndDeletedFalse(id)) {
-            throw new InvalidBusinessOperationException("Không thể xóa thể loại đang có đầu sách hoạt động");
+        if (bookRepository.existsByCategoryId(id)) {
+            throw new InvalidBusinessOperationException("Không thể xóa thể loại đang có đầu sách tham chiếu trong hệ thống");
         }
         categoryRepository.delete(category);
     }

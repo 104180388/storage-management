@@ -58,6 +58,7 @@ export default function BooksPage() {
   const [locModalBook, setLocModalBook] = useState(null);
   const [newLocation, setNewLocation] = useState('');
   const [locError, setLocError] = useState('');
+  const [locSaving, setLocSaving] = useState(false);
 
   // Stock Card Modal (Thẻ kho)
   const [stockCardBook, setStockCardBook] = useState(null);
@@ -208,10 +209,15 @@ export default function BooksPage() {
     if (!window.confirm(`Xác nhận xóa đầu sách "${book.title}" (ISBN: ${book.isbn13})?`)) {
       return;
     }
+    setError('');
     try {
       await booksApi.softDelete(book.id);
       setFeedback(`Đã xóa đầu sách "${book.title}".`);
-      loadBooks(page);
+      if (booksPage.content.length <= 1 && page > 0) {
+        setPage(page - 1);
+      } else {
+        loadBooks(page);
+      }
     } catch (err) {
       setError(extractErrorMessage(err, 'Không thể xóa đầu sách'));
     }
@@ -221,6 +227,7 @@ export default function BooksPage() {
     e.preventDefault();
     if (!locModalBook) return;
     setLocError('');
+    setLocSaving(true);
     try {
       await booksApi.updateLocation(locModalBook.id, newLocation);
       setFeedback(`Đã cập nhật vị trí kệ cho "${locModalBook.title}" → ${newLocation.toUpperCase()}.`);
@@ -228,6 +235,8 @@ export default function BooksPage() {
       loadBooks(page);
     } catch (err) {
       setLocError(extractErrorMessage(err, 'Không thể cập nhật vị trí kệ'));
+    } finally {
+      setLocSaving(false);
     }
   };
 
@@ -321,13 +330,17 @@ export default function BooksPage() {
               />
             </div>
 
-            <label className="checkbox-row">
+            <label className="checkbox-row" htmlFor="book-low-stock-only">
               <input
+                id="book-low-stock-only"
+                name="lowStockOnly"
                 type="checkbox"
                 checked={lowStockOnly}
                 onChange={(e) => {
-                  setLowStockOnly(e.target.checked);
+                  const nextLow = e.target.checked;
+                  setLowStockOnly(nextLow);
                   setPage(0);
+                  syncUrlParams(appliedKeyword, nextLow);
                 }}
               />
               <span>Chỉ sách sắp hết hàng</span>
@@ -499,11 +512,12 @@ export default function BooksPage() {
               <div className="password-row">
                 <input
                   id="f-isbn"
+                  name="isbn13"
                   type="text"
                   inputMode="numeric"
                   value={formData.isbn13}
                   aria-invalid={isbnFeedback && !isbnFeedback.valid ? 'true' : undefined}
-                  aria-describedby="f-isbn-help"
+                  aria-describedby={isbnFeedback && !isbnFeedback.valid ? 'f-isbn-help' : undefined}
                   onChange={(e) => {
                     const nextVal = e.target.value;
                     setFormData({ ...formData, isbn13: nextVal });
@@ -535,7 +549,7 @@ export default function BooksPage() {
                   Tạo mã
                 </button>
               </div>
-              {isbnFeedback && !isbnFeedback.valid ? (
+              {isbnFeedback && !isbnFeedback.valid && (
                 <div id="f-isbn-help" className="field-error" role="alert">
                   {isbnFeedback.message}
                   {isbnFeedback.suggested && (
@@ -554,9 +568,6 @@ export default function BooksPage() {
                     </div>
                   )}
                 </div>
-              ) : (
-                <span id="f-isbn-help" className="field-hint">
-                </span>
               )}
             </div>
 
@@ -746,8 +757,8 @@ export default function BooksPage() {
               <button type="button" className="btn btn-outline" onClick={() => setLocModalBook(null)}>
                 Đóng
               </button>
-              <button type="submit" className="btn btn-primary">
-                Lưu vị trí
+              <button type="submit" className="btn btn-primary" disabled={locSaving}>
+                {locSaving ? 'Đang lưu...' : 'Lưu vị trí'}
               </button>
             </div>
           </form>
@@ -771,15 +782,14 @@ export default function BooksPage() {
             </div>
 
             <div tabIndex={0} role="region" aria-label="Lịch sử biến động thẻ kho" className="table-wrapper">
-              <table className="data-table">
+              <table className="data-table data-table-compact">
                 <thead>
                   <tr>
                     <th scope="col">Thời gian</th>
                     <th scope="col">Mã phiếu</th>
                     <th scope="col">Loại</th>
                     <th scope="col" className="text-right">Biến động</th>
-                    <th scope="col" className="text-right">Tồn trước</th>
-                    <th scope="col" className="text-right">Tồn sau</th>
+                    <th scope="col" className="text-right">Tồn (Trước → Sau)</th>
                     <th scope="col">Người thực hiện</th>
                     <th scope="col">Ghi chú</th>
                   </tr>
@@ -787,20 +797,20 @@ export default function BooksPage() {
                 <tbody>
                   {logsLoading ? (
                     <tr>
-                      <td colSpan={8} className="text-center muted">
+                      <td colSpan={7} className="text-center muted">
                         Đang tải thẻ kho...
                       </td>
                     </tr>
                   ) : stockCardLogs.content.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="text-center muted">
+                      <td colSpan={7} className="text-center muted">
                         Chưa ghi nhận biến động nào cho đầu sách này.
                       </td>
                     </tr>
                   ) : (
                     stockCardLogs.content.map((log) => (
                       <tr key={log.id}>
-                        <td className="muted nowrap" style={{ fontSize: '0.82rem' }}>
+                        <td className="muted nowrap" style={{ fontSize: '0.8rem' }}>
                           {formatDateTime(log.createdAt)}
                         </td>
                         <td className="mono nowrap" style={{ fontWeight: 600 }}>
@@ -822,11 +832,10 @@ export default function BooksPage() {
                             {log.changeAmount > 0 ? `+${log.changeAmount}` : log.changeAmount}
                           </span>
                         </td>
-                        <td className="text-right mono nowrap">{log.quantityBefore}</td>
                         <td className="text-right mono nowrap">
-                          <strong>{log.quantityAfter}</strong>
+                          <span className="muted">{log.quantityBefore}</span> → <strong>{log.quantityAfter}</strong>
                         </td>
-                        <td className="nowrap">{log.performedByName}</td>
+                        <td style={{ maxWidth: 150 }}>{log.performedByName}</td>
                         <td className="muted">{log.note || '—'}</td>
                       </tr>
                     ))

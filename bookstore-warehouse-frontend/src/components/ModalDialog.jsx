@@ -16,7 +16,12 @@ export default function ModalDialog({
   children,
 }) {
   const dialogRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const titleId = useId();
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -35,7 +40,7 @@ export default function ModalDialog({
 
     const handleClose = () => {
       dialog.returnValue = '';
-      if (open) onClose?.();
+      if (open) onCloseRef.current?.();
     };
 
     const outside = (e) => {
@@ -66,7 +71,7 @@ export default function ModalDialog({
       dialog.removeEventListener('pointerdown', handlePointerDown);
       dialog.removeEventListener('pointerup', handlePointerUp);
     };
-  }, [open, onClose, closedBy]);
+  }, [open, closedBy]);
 
   return (
     <dialog

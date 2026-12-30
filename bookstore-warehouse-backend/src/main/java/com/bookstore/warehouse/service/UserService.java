@@ -75,11 +75,12 @@ public class UserService {
         user.setRole(request.role());
         user.setActive(Boolean.TRUE.equals(request.active()));
 
-        if (request.newPassword() != null && !request.newPassword().isBlank()) {
+        boolean passwordChanged = request.newPassword() != null && !request.newPassword().isBlank();
+        if (passwordChanged) {
             user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         }
 
-        if (!user.isActive()) {
+        if (!user.isActive() || passwordChanged) {
             refreshTokenRepository.revokeAllByUserId(user.getId());
         }
 

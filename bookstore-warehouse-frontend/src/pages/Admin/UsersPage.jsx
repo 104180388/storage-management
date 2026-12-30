@@ -2,14 +2,18 @@ import { useEffect, useState } from 'react';
 import { Edit2, Plus, ShieldCheck, ShieldOff } from 'lucide-react';
 import { usersApi } from '../../api/endpoints';
 import { extractErrorMessage } from '../../api/client';
+import { useAuth } from '../../context/AuthContext';
 import ModalDialog from '../../components/ModalDialog';
 import Pagination from '../../components/Pagination';
 import { RoleBadge } from '../../components/LowStockBadge';
 import { formatDateTime } from '../../utils/format';
 
 export default function UsersPage() {
+  const { user: currentUser } = useAuth();
   const [usersPage, setUsersPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
@@ -26,12 +30,15 @@ export default function UsersPage() {
   });
 
   const loadUsers = async (targetPage = page) => {
+    setLoading(true);
     setError('');
     try {
       const data = await usersApi.list({ page: targetPage, size: 15 });
       setUsersPage(data);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không thể tải danh sách tài khoản'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -63,13 +70,14 @@ export default function UsersPage() {
   const handleSave = async (e) => {
     e.preventDefault();
     setModalError('');
+    setSaving(true);
     try {
       if (editing) {
         await usersApi.update(editing.id, {
           fullName: form.fullName,
           role: form.role,
           active: form.active,
-          newPassword: form.newPassword.trim() || null,
+          newPassword: form.newPassword.trim() ? form.newPassword : null,
         });
         setFeedback(`Đã cập nhật tài khoản @${editing.username}.`);
       } else {
@@ -86,6 +94,8 @@ export default function UsersPage() {
       loadUsers(page);
     } catch (err) {
       setModalError(extractErrorMessage(err, 'Không thể lưu tài khoản'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -140,41 +150,60 @@ export default function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              {usersPage.content.map((u) => (
-                <tr key={u.id}>
-                  <td className="mono">
-                    <strong>@{u.username}</strong>
-                  </td>
-                  <td>{u.fullName}</td>
-                  <td>
-                    <RoleBadge role={u.role} />
-                  </td>
-                  <td>
-                    <span className={`badge ${u.active ? 'badge-success' : 'badge-danger'}`}>
-                      {u.active ? 'Đang hoạt động' : 'Đã khóa'}
-                    </span>
-                  </td>
-                  <td className="muted" style={{ fontSize: '0.82rem' }}>
-                    {formatDateTime(u.createdAt)}
-                  </td>
-                  <td className="text-right">
-                    <div className="btn-group">
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>
-                        <Edit2 size={14} aria-hidden="true" />
-                        Sửa
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${u.active ? 'btn-danger' : 'btn-success'}`}
-                        onClick={() => toggleStatus(u)}
-                      >
-                        {u.active ? <ShieldOff size={14} aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}
-                        {u.active ? 'Khóa' : 'Mở khóa'}
-                      </button>
-                    </div>
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="text-center muted">
+                    Đang tải danh sách tài khoản...
                   </td>
                 </tr>
-              ))}
+              ) : usersPage.content.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center muted">
+                    Chưa có tài khoản người dùng nào.
+                  </td>
+                </tr>
+              ) : (
+                usersPage.content.map((u) => {
+                  const isSelf = currentUser?.username?.toLowerCase() === u.username?.toLowerCase();
+                  return (
+                    <tr key={u.id}>
+                      <td className="mono">
+                        <strong>@{u.username}</strong>
+                      </td>
+                      <td>{u.fullName}</td>
+                      <td>
+                        <RoleBadge role={u.role} />
+                      </td>
+                      <td>
+                        <span className={`badge ${u.active ? 'badge-success' : 'badge-danger'}`}>
+                          {u.active ? 'Đang hoạt động' : 'Đã khóa'}
+                        </span>
+                      </td>
+                      <td className="muted" style={{ fontSize: '0.82rem' }}>
+                        {formatDateTime(u.createdAt)}
+                      </td>
+                      <td className="text-right">
+                        <div className="btn-group">
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>
+                            <Edit2 size={14} aria-hidden="true" />
+                            Sửa
+                          </button>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${u.active ? 'btn-danger' : 'btn-success'}`}
+                            disabled={isSelf && u.active}
+                            title={isSelf && u.active ? 'Không thể tự khóa tài khoản đang đăng nhập' : undefined}
+                            onClick={() => toggleStatus(u)}
+                          >
+                            {u.active ? <ShieldOff size={14} aria-hidden="true" /> : <ShieldCheck size={14} aria-hidden="true" />}
+                            {u.active ? 'Khóa' : 'Mở khóa'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -271,8 +300,10 @@ export default function UsersPage() {
             </div>
           )}
 
-          <label className="checkbox-row">
+          <label className="checkbox-row" htmlFor="u-active">
             <input
+              id="u-active"
+              name="active"
               type="checkbox"
               checked={form.active}
               onChange={(e) => setForm({ ...form, active: e.target.checked })}
@@ -284,8 +315,8 @@ export default function UsersPage() {
             <button type="button" className="btn btn-outline" onClick={() => setModalOpen(false)}>
               Hủy
             </button>
-            <button type="submit" className="btn btn-primary">
-              Lưu tài khoản
+            <button type="submit" className="btn btn-primary" disabled={saving}>
+              {saving ? 'Đang lưu...' : 'Lưu tài khoản'}
             </button>
           </div>
         </form>

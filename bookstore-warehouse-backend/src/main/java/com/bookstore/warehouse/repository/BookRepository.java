@@ -37,6 +37,8 @@ public interface BookRepository extends JpaRepository<Book, Long> {
 
     boolean existsByCategoryIdAndDeletedFalse(Long categoryId);
 
+    boolean existsByCategoryId(Long categoryId);
+
     @EntityGraph(attributePaths = "category")
     @Query("""
             SELECT b FROM Book b
@@ -85,6 +87,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
             SELECT b FROM Book b
             WHERE b.deleted = false
               AND b.stockQuantity > 0
+              AND b.createdAt <= :cutoff
               AND NOT EXISTS (
                   SELECT 1 FROM InventoryLog l
                   WHERE l.book.id = b.id
@@ -92,7 +95,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
                     AND l.changeAmount < 0
                     AND l.createdAt >= :cutoff
               )
-            ORDER BY b.stockQuantity DESC, b.createdAt ASC
+            ORDER BY b.stockQuantity DESC, b.createdAt ASC, b.id ASC
             """)
     List<Book> findSlowMovingBooks(@Param("cutoff") Instant cutoff);
 

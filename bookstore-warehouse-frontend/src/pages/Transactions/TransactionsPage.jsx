@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Eye, Plus, Printer, Trash2, XCircle } from 'lucide-react';
 import { booksApi, suppliersApi, transactionsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
@@ -14,6 +15,8 @@ import { formatCurrency, formatDateTime, OUTBOUND_REASON_LABELS } from '../../ut
 export default function TransactionsPage({ mode = 'INBOUND' }) {
   const isInbound = mode === 'INBOUND';
   const { isManagerOrAdmin } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rowKeyCounter = useRef(1);
 
   const [txPage, setTxPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [books, setBooks] = useState([]);
@@ -23,8 +26,10 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   const [feedback, setFeedback] = useState('');
 
   // Filters
-  const [statusFilter, setStatusFilter] = useState('');
+  const initialStatus = searchParams.get('status') || '';
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [keyword, setKeyword] = useState('');
+  const [appliedKeyword, setAppliedKeyword] = useState('');
   const [page, setPage] = useState(0);
 
   // Create Modal
@@ -32,7 +37,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   const [supplierId, setSupplierId] = useState('');
   const [outboundReason, setOutboundReason] = useState('RETAIL_COUNTER');
   const [note, setNote] = useState('');
-  const [items, setItems] = useState([{ bookId: '', quantity: 1, unitCost: 0 }]);
+  const [items, setItems] = useState([{ _key: 'row-0', bookId: '', quantity: 1, unitCost: 0 }]);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -41,14 +46,22 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   const [detailError, setDetailError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
 
-  const loadTransactions = async (targetPage = page) => {
+  const refreshBooks = () =>
+    booksApi
+      .list({ page: 0, size: 100, sortBy: 'title', sortDir: 'asc' })
+      .then((booksRes) => setBooks(booksRes.content || []))
+      .catch(() => {});
+
+  const loadTransactions = async (targetPage = page, overrides = {}) => {
     setLoading(true);
     setError('');
     try {
+      const kw = overrides.keyword !== undefined ? overrides.keyword : appliedKeyword;
+      const st = overrides.status !== undefined ? overrides.status : statusFilter;
       const data = await transactionsApi.list({
         type: mode,
-        status: statusFilter || undefined,
-        keyword: keyword.trim() || undefined,
+        status: st || undefined,
+        keyword: kw.trim() || undefined,
         page: targetPage,
         size: 10,
       });
@@ -62,14 +75,24 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
 
   // Reset pagination & transient messages when switching between /inbound and /outbound
   useEffect(() => {
-    setStatusFilter('');
+    const paramStatus = searchParams.get('status') || '';
+    setStatusFilter(paramStatus);
     setKeyword('');
+    setAppliedKeyword('');
     setPage(0);
     setFeedback('');
     setError('');
     setDetailTx(null);
     setCreateOpen(false);
   }, [mode]);
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status') || '';
+    if (paramStatus !== statusFilter) {
+      setStatusFilter(paramStatus);
+      setPage(0);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     Promise.all([
@@ -84,16 +107,51 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   }, []);
 
   useEffect(() => {
-    loadTransactions(page);
-  }, [mode, page, statusFilter]);
+    let active = true;
+    const run = async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const data = await transactionsApi.list({
+          type: mode,
+          status: statusFilter || undefined,
+          keyword: appliedKeyword.trim() || undefined,
+          page,
+          size: 10,
+        });
+        if (active) setTxPage(data);
+      } catch (err) {
+        if (active) {
+          setError(extractErrorMessage(err, `Không thể tải danh sách phiếu ${isInbound ? 'nhập' : 'xuất'} kho`));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    run();
+    return () => {
+      active = false;
+    };
+  }, [mode, page, statusFilter, appliedKeyword]);
+
+  const applyStatusFilter = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setPage(0);
+    const next = {};
+    if (nextStatus) next.status = nextStatus;
+    setSearchParams(next, { replace: true });
+  };
 
   const openCreateModal = () => {
+    refreshBooks();
     setSupplierId(isInbound && suppliers[0] ? String(suppliers[0].id) : '');
     setOutboundReason('RETAIL_COUNTER');
     setNote('');
     const firstBook = books[0];
+    rowKeyCounter.current += 1;
     setItems([
       {
+        _key: `row-${rowKeyCounter.current}`,
         bookId: firstBook ? String(firstBook.id) : '',
         quantity: 1,
         unitCost: firstBook ? Number(firstBook.unitPrice) : 0,
@@ -119,7 +177,8 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   };
 
   const addItemRow = () => {
-    setItems((prev) => [...prev, { bookId: '', quantity: 1, unitCost: 0 }]);
+    rowKeyCounter.current += 1;
+    setItems((prev) => [...prev, { _key: `row-${rowKeyCounter.current}`, bookId: '', quantity: 1, unitCost: 0 }]);
   };
 
   const removeItemRow = (idx) => {
@@ -210,7 +269,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       setFeedback(`Đã phê duyệt phiếu ${updated.code} và ghi nhận vào sổ lịch sử tồn kho.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
       loadTransactions(page);
-      booksApi.list({ page: 0, size: 100, sortBy: 'title', sortDir: 'asc' }).then((r) => setBooks(r.content || []));
+      refreshBooks();
     } catch (err) {
       const msg = extractErrorMessage(err, 'Phê duyệt phiếu thất bại');
       if (detailTx?.id === tx.id) {
@@ -245,7 +304,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
     }
   };
 
-  const colCount = isInbound ? 10 : 11;
+  const colCount = 8;
 
   return (
     <div>
@@ -281,14 +340,19 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
             className="filter-bar"
             onSubmit={(e) => {
               e.preventDefault();
-              setPage(0);
-              loadTransactions(0);
+              if (keyword === appliedKeyword && page === 0) {
+                loadTransactions(0, { keyword });
+              } else {
+                setAppliedKeyword(keyword);
+                setPage(0);
+              }
             }}
           >
             <div className="field" style={{ flex: '2 1 260px', marginBottom: 0 }}>
               <label htmlFor="tx-kw">Mã phiếu / Ghi chú</label>
               <input
                 id="tx-kw"
+                name="keyword"
                 type="search"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -300,11 +364,9 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
               <label htmlFor="tx-status-filter">Trạng thái phiếu</label>
               <select
                 id="tx-status-filter"
+                name="status"
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setPage(0);
-                }}
+                onChange={(e) => applyStatusFilter(e.target.value)}
               >
                 <option value="">Tất cả trạng thái</option>
                 <option value="PENDING">Chờ duyệt (PENDING)</option>
@@ -336,10 +398,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                 key={chip.value || 'ALL'}
                 type="button"
                 className={`filter-chip ${statusFilter === chip.value ? 'active' : ''}`}
-                onClick={() => {
-                  setStatusFilter(chip.value);
-                  setPage(0);
-                }}
+                onClick={() => applyStatusFilter(chip.value)}
               >
                 {chip.label}
               </button>
@@ -348,22 +407,13 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
         </div>
 
         <div tabIndex={0} role="region" aria-labelledby="tx-table-title" className="table-wrapper">
-          <table className="data-table">
+          <table className="data-table data-table-compact">
             <thead>
               <tr>
                 <th scope="col">Mã phiếu</th>
                 <th scope="col">Trạng thái</th>
-                {isInbound ? (
-                  <th scope="col">Nhà cung cấp</th>
-                ) : (
-                  <>
-                    <th scope="col">Lý do xuất</th>
-                    <th scope="col">NCC nhận trả</th>
-                  </>
-                )}
-                <th scope="col">Người lập</th>
-                <th scope="col">Người duyệt</th>
-                <th scope="col" className="text-right">Số mã</th>
+                <th scope="col">{isInbound ? 'Nhà cung cấp' : 'Lý do / NCC'}</th>
+                <th scope="col">Nhân sự</th>
                 <th scope="col" className="text-right">Số lượng</th>
                 <th scope="col" className="text-right">Tổng giá trị</th>
                 <th scope="col">Ngày tạo</th>
@@ -393,25 +443,38 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                       <StatusBadge status={tx.status} />
                     </td>
                     {isInbound ? (
-                      <td>{tx.supplierName || <span className="muted">—</span>}</td>
+                      <td style={{ maxWidth: 210 }}>{tx.supplierName || <span className="muted">—</span>}</td>
                     ) : (
-                      <>
-                        <td className="nowrap">
+                      <td style={{ maxWidth: 190 }}>
+                        <div style={{ fontWeight: 500 }}>
                           {tx.outboundReason
                             ? OUTBOUND_REASON_LABELS[tx.outboundReason] || tx.outboundReason
                             : '—'}
-                        </td>
-                        <td>{tx.supplierName || <span className="muted">—</span>}</td>
-                      </>
+                        </div>
+                        {tx.supplierName && (
+                          <div className="muted" style={{ fontSize: '0.76rem' }}>
+                            NCC: {tx.supplierName}
+                          </div>
+                        )}
+                      </td>
                     )}
-                    <td className="nowrap">{tx.createdByName || <span className="muted">—</span>}</td>
-                    <td className="nowrap">{tx.approvedByName || <span className="muted">—</span>}</td>
-                    <td className="text-right nowrap">{tx.totalItems}</td>
+                    <td style={{ maxWidth: 165 }}>
+                      <div>{tx.createdByName || <span className="muted">—</span>}</div>
+                      {tx.approvedByName && (
+                        <div className="muted" style={{ fontSize: '0.76rem' }}>
+                          {tx.status === 'CANCELLED' ? 'Hủy: ' : 'Duyệt: '}
+                          {tx.approvedByName}
+                        </div>
+                      )}
+                    </td>
                     <td className="text-right nowrap">
                       <strong>{tx.totalQuantity}</strong> cuốn
+                      <div className="muted" style={{ fontSize: '0.76rem' }}>
+                        {tx.totalItems} mã
+                      </div>
                     </td>
                     <td className="text-right nowrap">{formatCurrency(tx.totalAmount)}</td>
-                    <td className="muted nowrap" style={{ fontSize: '0.82rem' }}>
+                    <td className="muted" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
                       {formatDateTime(tx.createdAt)}
                     </td>
                     <td className="text-right nowrap">
@@ -423,7 +486,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                           onClick={() => openDetail(tx.id)}
                         >
                           <Eye size={14} aria-hidden="true" />
-                          Chi tiết
+                          Xem
                         </button>
                         {isManagerOrAdmin && tx.status === 'PENDING' && (
                           <>
@@ -566,7 +629,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
             const selectedBook = books.find((b) => String(b.id) === String(row.bookId));
             const overStock = !isInbound && selectedBook && Number(row.quantity) > selectedBook.stockQuantity;
             return (
-              <div key={idx} className="tx-item-card">
+              <div key={row._key} className="tx-item-card">
                 <div className="tx-item-row">
                   <div className="field" style={{ marginBottom: 0 }}>
                     <label htmlFor={`row-book-${idx}`}>Đầu sách</label>

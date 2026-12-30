@@ -675,8 +675,13 @@ a {
   margin-bottom: 1.25rem;
 }
 
+.kpi-grid.kpi-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 @media (max-width: 1220px) {
-  .kpi-grid {
+  .kpi-grid,
+  .kpi-grid.kpi-grid-4 {
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   }
 }
@@ -1262,8 +1267,8 @@ textarea:user-invalid,
 
 .data-table-compact th,
 .data-table-compact td {
-  padding: 0.62rem 0.6rem;
-  font-size: 0.845rem;
+  padding: 0.56rem 0.5rem;
+  font-size: 0.83rem;
 }
 
 .data-table tbody tr {
@@ -1331,7 +1336,7 @@ dialog.modal-dialog {
 }
 
 dialog.modal-dialog.modal-lg {
-  width: 840px;
+  width: 960px;
 }
 
 dialog.modal-dialog.modal-sm {

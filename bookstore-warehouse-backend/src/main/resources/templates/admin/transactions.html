@@ -24,7 +24,6 @@
     <div class="nav-user">
         <span>Xin chào, <strong sec:authentication="name">user</strong></span>
         <form th:action="@{/admin/logout}" method="post" style="margin: 0;">
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
             <button type="submit" class="btn btn-ghost-light">Đăng xuất</button>
         </form>
     </div>
@@ -41,6 +40,7 @@
     <section class="card">
         <search>
             <form th:action="@{/admin/transactions}" method="get" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.75rem; align-items: end;">
+                <input type="hidden" name="size" th:value="${pageSize}">
                 <div class="field" style="margin: 0;">
                     <label for="kw">Từ khóa mã phiếu / ghi chú</label>
                     <input id="kw" name="keyword" type="search" th:value="${keyword}" placeholder="IN-, OUT-, AUD-...">
@@ -49,14 +49,14 @@
                     <label for="type">Loại phiếu</label>
                     <select id="type" name="type">
                         <option value="">Tất cả loại phiếu</option>
-                        <option th:each="t : ${types}" th:value="${t}" th:text="${t}" th:selected="${selectedType == t}"></option>
+                        <option th:each="t : ${types}" th:value="${t.name()}" th:text="${typeLabels.get(t.name())}" th:selected="${selectedType == t}"></option>
                     </select>
                 </div>
                 <div class="field" style="margin: 0;">
                     <label for="status">Trạng thái</label>
                     <select id="status" name="status">
                         <option value="">Tất cả trạng thái</option>
-                        <option th:each="s : ${statuses}" th:value="${s}" th:text="${s}" th:selected="${selectedStatus == s}"></option>
+                        <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${statusLabels.get(s.name())}" th:selected="${selectedStatus == s}"></option>
                     </select>
                 </div>
                 <div style="display: flex; gap: 0.5rem;">
@@ -70,45 +70,50 @@
     <section class="card" aria-labelledby="tx-list-heading">
         <h2 id="tx-list-heading">Kết quả (<span th:text="${transactionsPage.totalElements}">0</span> phiếu)</h2>
         <div tabindex="0" role="region" aria-labelledby="tx-list-heading" class="table-wrapper">
-            <table class="data-table">
+            <table class="data-table data-table-compact">
                 <thead>
                 <tr>
                     <th scope="col">Mã phiếu</th>
-                    <th scope="col">Loại phiếu</th>
+                    <th scope="col">Loại</th>
                     <th scope="col">Trạng thái</th>
-                    <th scope="col">Nhà cung cấp</th>
-                    <th scope="col">Lý do / Phạm vi</th>
-                    <th scope="col">Người lập</th>
-                    <th scope="col">Người duyệt</th>
-                    <th scope="col" class="text-right">Số mã</th>
+                    <th scope="col">Đối tác / Lý do</th>
+                    <th scope="col">Nhân sự</th>
                     <th scope="col" class="text-right">Số lượng</th>
                     <th scope="col" class="text-right">Tổng giá trị</th>
+                    <th scope="col">Ngày lập</th>
                     <th scope="col" class="text-right">Thao tác</th>
                 </tr>
                 </thead>
                 <tbody>
                 <tr th:if="${#lists.isEmpty(transactionsPage.content)}">
-                    <td colspan="11" style="text-align: center; color: var(--text-muted);">Không tìm thấy phiếu kho phù hợp.</td>
+                    <td colspan="9" style="text-align: center; color: var(--text-muted);">Không tìm thấy phiếu kho phù hợp.</td>
                 </tr>
                 <tr th:each="tx : ${transactionsPage.content}">
                     <td class="mono" style="white-space: nowrap;"><strong th:text="${tx.code}">IN-001</strong></td>
-                    <td style="white-space: nowrap;"><span class="badge badge-neutral" th:text="${tx.type}">INBOUND</span></td>
+                    <td style="white-space: nowrap;"><span class="badge badge-neutral" th:text="${typeLabels.get(tx.type.name())}">Nhập kho</span></td>
                     <td style="white-space: nowrap;">
                         <span class="badge"
                               th:classappend="${tx.status.name() == 'COMPLETED'} ? ' badge-success' : (${tx.status.name() == 'PENDING'} ? ' badge-warning' : ' badge-danger')"
-                              th:text="${tx.status}">PENDING</span>
+                              th:text="${statusLabels.get(tx.status.name())}">Chờ duyệt</span>
                     </td>
-                    <td th:text="${tx.supplierName != null ? tx.supplierName : '—'}">—</td>
                     <td>
-                        <span th:if="${tx.outboundReason != null}" th:text="${tx.outboundReason}"></span>
-                        <span th:if="${tx.outboundReason == null and tx.auditScope != null}" th:text="${'Kiểm kê: ' + tx.auditScope}"></span>
-                        <span th:if="${tx.outboundReason == null and tx.auditScope == null}">—</span>
+                        <div th:if="${tx.supplierName != null}" th:text="${tx.supplierName}">NCC</div>
+                        <div th:if="${tx.outboundReason != null}" style="font-size: 0.82rem; color: var(--text-secondary);" th:text="${reasonLabels.get(tx.outboundReason.name())}">Xuất quầy</div>
+                        <div th:if="${tx.auditScope != null}" style="font-size: 0.82rem; color: var(--text-secondary);" th:text="${'Kiểm kê: ' + tx.auditScope}">Kiểm kê</div>
+                        <span th:if="${tx.supplierName == null and tx.outboundReason == null and tx.auditScope == null}" style="color: var(--text-muted);">—</span>
                     </td>
-                    <td style="white-space: nowrap;" th:text="${tx.createdByName}">Người lập</td>
-                    <td style="white-space: nowrap;" th:text="${tx.approvedByName != null ? tx.approvedByName : '—'}">—</td>
-                    <td class="text-right" style="white-space: nowrap;" th:text="${tx.totalItems}">0</td>
-                    <td class="text-right" style="white-space: nowrap;"><strong th:text="${tx.totalQuantity}">0</strong> cuốn</td>
-                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(tx.totalAmount, 0, 'COMMA', 0, 'POINT') + ' ₫'}">0 ₫</td>
+                    <td>
+                        <div style="font-weight: 600;" th:text="${tx.createdByName}">Người lập</div>
+                        <div th:if="${tx.approvedByName != null}" style="font-size: 0.78rem; color: var(--text-muted);"
+                             th:text="${(tx.status.name() == 'CANCELLED' ? 'Hủy: ' : 'Duyệt: ') + tx.approvedByName}">Duyệt</div>
+                    </td>
+                    <td class="text-right" style="white-space: nowrap;">
+                        <strong th:text="${tx.totalQuantity}">0</strong> cuốn
+                        <div style="font-size: 0.76rem; color: var(--text-muted);" th:text="${tx.totalItems + ' đầu sách'}">0 đầu sách</div>
+                    </td>
+                    <td class="text-right" style="white-space: nowrap;" th:text="${#numbers.formatDecimal(tx.totalAmount, 1, 'POINT', 0, 'COMMA') + ' ₫'}">0 ₫</td>
+                    <td style="white-space: nowrap; font-size: 0.8rem; color: var(--text-muted);"
+                        th:text="${tx.createdAt != null ? #temporals.format(tx.createdAt.atZone(vnZone), 'dd/MM/yyyy HH:mm') : '—'}">—</td>
                     <td class="text-right" style="white-space: nowrap;">
                         <a th:href="@{'/admin/transactions/' + ${tx.id} + '/print'}" class="btn btn-primary btn-sm">Xem &amp; In</a>
                     </td>
@@ -116,6 +121,23 @@
                 </tbody>
             </table>
         </div>
+
+        <nav class="pagination-bar" aria-label="Phân trang danh sách phiếu" th:if="${transactionsPage.totalPages > 1}">
+            <div style="font-size: 0.85rem; color: var(--text-muted);">
+                Trang <strong th:text="${transactionsPage.page + 1}">1</strong> / <strong th:text="${transactionsPage.totalPages}">1</strong>
+                (<span th:text="${transactionsPage.totalElements}">0</span> phiếu)
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <a th:if="${transactionsPage.page > 0}"
+                   th:href="@{/admin/transactions(page=${transactionsPage.page - 1}, size=${pageSize}, type=${selectedType}, status=${selectedStatus}, keyword=${keyword})}"
+                   class="btn btn-outline btn-sm">← Trang trước</a>
+                <span th:if="${transactionsPage.page == 0}" class="btn btn-outline btn-sm" style="opacity: 0.5; pointer-events: none;">← Trang trước</span>
+                <a th:if="${transactionsPage.page + 1 < transactionsPage.totalPages}"
+                   th:href="@{/admin/transactions(page=${transactionsPage.page + 1}, size=${pageSize}, type=${selectedType}, status=${selectedStatus}, keyword=${keyword})}"
+                   class="btn btn-outline btn-sm">Trang sau →</a>
+                <span th:if="${transactionsPage.page + 1 >= transactionsPage.totalPages}" class="btn btn-outline btn-sm" style="opacity: 0.5; pointer-events: none;">Trang sau →</span>
+            </div>
+        </nav>
     </section>
 </main>
 </body>

@@ -2,10 +2,12 @@ package com.bookstore.warehouse.service;
 
 import com.bookstore.warehouse.dto.response.*;
 import com.bookstore.warehouse.entity.InventoryLog;
+import com.bookstore.warehouse.entity.StockTransaction;
 import com.bookstore.warehouse.entity.TransactionStatus;
 import com.bookstore.warehouse.entity.TransactionType;
 import com.bookstore.warehouse.repository.BookRepository;
 import com.bookstore.warehouse.repository.InventoryLogRepository;
+import com.bookstore.warehouse.repository.StockTransactionItemRepository;
 import com.bookstore.warehouse.repository.StockTransactionRepository;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,14 +29,17 @@ public class ReportService {
 
     private final BookRepository bookRepository;
     private final StockTransactionRepository transactionRepository;
+    private final StockTransactionItemRepository transactionItemRepository;
     private final InventoryLogRepository inventoryLogRepository;
 
     public ReportService(
             BookRepository bookRepository,
             StockTransactionRepository transactionRepository,
+            StockTransactionItemRepository transactionItemRepository,
             InventoryLogRepository inventoryLogRepository) {
         this.bookRepository = bookRepository;
         this.transactionRepository = transactionRepository;
+        this.transactionItemRepository = transactionItemRepository;
         this.inventoryLogRepository = inventoryLogRepository;
     }
 
@@ -83,12 +88,17 @@ public class ReportService {
 
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getDashboardSummary(int days) {
+        return getDashboardSummary(days, true);
+    }
+
+    @Transactional(readOnly = true)
+    public DashboardSummaryResponse getDashboardSummary(int days, boolean includeValuation) {
         int safeDays = Math.max(7, Math.min(days, 30));
         long totalTitles = bookRepository.countActiveBooks();
         long totalUnits = bookRepository.sumTotalStockQuantity();
         long lowStockCount = bookRepository.countLowStockBooks();
         long pendingCount = transactionRepository.countByStatus(TransactionStatus.PENDING);
-        BigDecimal totalValue = bookRepository.calculateTotalInventoryValue();
+        BigDecimal totalValue = includeValuation ? bookRepository.calculateTotalInventoryValue() : null;
 
         LocalDate today = LocalDate.now(VN_ZONE);
         LocalDate startDay = today.minusDays(safeDays - 1L);
@@ -130,8 +140,42 @@ public class ReportService {
                 .map(BookResponse::from)
                 .toList();
 
-        List<TransactionResponse> recentTransactions = transactionRepository.findTop10ByOrderByCreatedAtDesc().stream()
-                .map(tx -> TransactionResponse.from(tx, false))
+        List<StockTransaction> recentEntities = transactionRepository.findTop10ByOrderByCreatedAtDescIdDesc();
+        List<Long> recentIds = recentEntities.stream().map(StockTransaction::getId).toList();
+        Map<Long, Object[]> summaryMap = new HashMap<>();
+        if (!recentIds.isEmpty()) {
+            for (Object[] row : transactionItemRepository.summarizeByTransactionIds(recentIds)) {
+                summaryMap.put(((Number) row[0]).longValue(), row);
+            }
+        }
+        List<TransactionResponse> recentTransactions = recentEntities.stream()
+                .map(tx -> {
+                    Object[] summary = summaryMap.get(tx.getId());
+                    int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
+                    int totalQty = summary != null ? ((Number) summary[2]).intValue() : 0;
+                    BigDecimal totalAmount = summary != null ? toBigDecimal(summary[3]) : BigDecimal.ZERO;
+                    return new TransactionResponse(
+                            tx.getId(),
+                            tx.getCode(),
+                            tx.getType(),
+                            tx.getStatus(),
+                            tx.getSupplier() != null ? tx.getSupplier().getId() : null,
+                            tx.getSupplier() != null ? tx.getSupplier().getName() : null,
+                            tx.getOutboundReason(),
+                            tx.getAuditScope(),
+                            tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
+                            tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
+                            tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
+                            tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
+                            tx.getNote(),
+                            totalItems,
+                            totalQty,
+                            totalAmount,
+                            tx.getCreatedAt(),
+                            tx.getCompletedAt(),
+                            List.of()
+                    );
+                })
                 .toList();
 
         return new DashboardSummaryResponse(

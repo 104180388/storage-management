@@ -19,4 +19,11 @@ public interface StockTransactionItemRepository extends JpaRepository<StockTrans
             GROUP BY i.transaction.id
             """)
     List<Object[]> summarizeByTransactionIds(@Param("transactionIds") List<Long> transactionIds);
+    @Query("""
+            SELECT CASE WHEN COUNT(i.id) > 0 THEN true ELSE false END
+            FROM StockTransactionItem i
+            WHERE i.book.id = :bookId
+              AND i.transaction.status = com.bookstore.warehouse.entity.TransactionStatus.PENDING
+            """)
+    boolean existsPendingByBookId(@Param("bookId") Long bookId);
 }

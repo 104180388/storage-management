@@ -479,6 +479,21 @@ input:user-invalid {
   background: var(--surface-muted);
 }
 
+.data-table-compact th,
+.data-table-compact td {
+  padding: 0.6rem 0.6rem;
+  font-size: 0.84rem;
+}
+
+.pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
 .text-right {
   text-align: right !important;
   font-variant-numeric: tabular-nums;
@@ -528,13 +543,29 @@ input:user-invalid {
 
 /* Print Slip Styles */
 .print-sheet {
-  max-width: 880px;
+  max-width: 980px;
   margin: 1.5rem auto;
   background: #ffffff;
-  padding: 2.1rem;
+  padding: 2rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.print-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.print-table {
+  width: 100%;
+  font-size: 0.81rem;
+}
+
+.print-table th,
+.print-table td {
+  padding: 0.5rem 0.5rem;
 }
 
 .print-header {
@@ -558,6 +589,11 @@ input:user-invalid {
   height: 70px;
 }
 
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
   body {
     background: #ffffff;
@@ -571,5 +607,12 @@ input:user-invalid {
     margin: 0;
     padding: 0;
     max-width: 100%;
+  }
+  .print-table {
+    font-size: 0.74rem;
+  }
+  .print-table th,
+  .print-table td {
+    padding: 0.35rem 0.35rem;
   }
 }

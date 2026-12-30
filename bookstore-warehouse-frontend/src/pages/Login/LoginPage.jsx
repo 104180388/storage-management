@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, History, LogIn, ScanBarcode, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
@@ -11,7 +11,7 @@ const DEMO_ACCOUNTS = [
 ];
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, isAuthenticated, initializing } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -21,7 +21,12 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const fromPath = location.state?.from?.pathname || '/';
+  const fromPath =
+    (location.state?.from?.pathname || '/') + (location.state?.from?.search || '');
+
+  if (!initializing && isAuthenticated) {
+    return <Navigate to={fromPath} replace />;
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();

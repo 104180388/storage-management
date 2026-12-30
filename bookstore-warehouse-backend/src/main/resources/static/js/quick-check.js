@@ -10,6 +10,21 @@ $(function () {
     const $bookIdInput = $('#selected-book-id');
 
     let debounceTimer = null;
+    let autocompleteXhr = null;
+
+    function extractAjaxError(xhr, fallback) {
+        const res = xhr && xhr.responseJSON;
+        if (res && res.errors && typeof res.errors === 'object' && !Array.isArray(res.errors)) {
+            const details = Object.values(res.errors).filter(Boolean);
+            if (details.length > 0) {
+                return (res.message ? res.message + ': ' : '') + details.join('; ');
+            }
+        }
+        if (res && res.message) {
+            return res.message;
+        }
+        return fallback;
+    }
 
     function formatCurrency(value) {
         const num = Number(value || 0);
@@ -25,6 +40,10 @@ $(function () {
 
     function hideAutocomplete() {
         clearTimeout(debounceTimer);
+        if (autocompleteXhr) {
+            autocompleteXhr.abort();
+            autocompleteXhr = null;
+        }
         $autocompleteList.addClass('hidden').empty();
     }
 
@@ -85,43 +104,58 @@ $(function () {
             hideAutocomplete();
             return;
         }
-        $.ajax({
+        if (autocompleteXhr) {
+            autocompleteXhr.abort();
+        }
+        autocompleteXhr = $.ajax({
             url: '/ajax/books/search',
             method: 'GET',
             data: { q: trimmed }
-        }).done(function (res) {
-            const list = (res && res.data) ? res.data : [];
-            $autocompleteList.empty();
-            if (!list.length) {
-                hideAutocomplete();
-                return;
-            }
-            list.forEach(function (book) {
-                const $li = $('<li role="option"></li>');
-                const $btn = $('<button type="button" class="autocomplete-item"></button>');
-                const $left = $('<div></div>');
-                $left.append($('<strong></strong>').text(book.title));
-                $left.append($('<div style="font-size:0.8rem;color:#475569;" class="mono"></div>')
-                    .text(book.isbn13 + ' • ' + book.sku + ' • ' + book.author));
-                const $right = $('<div style="text-align:right;white-space:nowrap;"></div>');
-                $right.append($('<span class="badge badge-neutral mono"></span>').text(book.shelfLocation));
-                $right.append(' ');
-                $right.append($('<span class="badge"></span>')
-                    .addClass(book.lowStock ? 'badge-danger' : 'badge-success')
-                    .text('Tồn: ' + book.stockQuantity));
-
-                $btn.append($left).append($right);
-                $btn.on('click', function () {
-                    $isbnInput.val(book.isbn13);
-                    hideAutocomplete();
-                    renderBook(book);
-                    showStatus('success', 'Đã chọn đầu sách "' + book.title + '" — Kệ ' + book.shelfLocation + '.');
-                });
-                $li.append($btn);
-                $autocompleteList.append($li);
-            });
-            $autocompleteList.removeClass('hidden');
         });
+        autocompleteXhr
+            .done(function (res) {
+                const list = (res && res.data) ? res.data : [];
+                $autocompleteList.empty();
+                if (!list.length) {
+                    $autocompleteList.addClass('hidden');
+                    return;
+                }
+                list.forEach(function (book) {
+                    const $li = $('<li role="option"></li>');
+                    const $btn = $('<button type="button" class="autocomplete-item"></button>');
+                    const $left = $('<div></div>');
+                    $left.append($('<strong></strong>').text(book.title));
+                    $left.append($('<div style="font-size:0.8rem;color:#475569;" class="mono"></div>')
+                        .text(book.isbn13 + ' • ' + book.sku + ' • ' + book.author));
+                    const $right = $('<div style="text-align:right;white-space:nowrap;"></div>');
+                    $right.append($('<span class="badge badge-neutral mono"></span>').text(book.shelfLocation));
+                    $right.append(' ');
+                    $right.append($('<span class="badge"></span>')
+                        .addClass(book.lowStock ? 'badge-danger' : 'badge-success')
+                        .text('Tồn: ' + book.stockQuantity));
+
+                    $btn.append($left).append($right);
+                    $btn.on('click', function () {
+                        $isbnInput.val(book.isbn13);
+                        hideAutocomplete();
+                        renderBook(book);
+                        showStatus('success', 'Đã chọn đầu sách "' + book.title + '" — Kệ ' + book.shelfLocation + '.');
+                    });
+                    $li.append($btn);
+                    $autocompleteList.append($li);
+                });
+                $autocompleteList.removeClass('hidden');
+            })
+            .fail(function (xhr, textStatus) {
+                if (textStatus === 'abort') return;
+                $autocompleteList.addClass('hidden').empty();
+                if (xhr.status === 401) {
+                    showStatus('error', 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và đăng nhập lại.');
+                }
+            })
+            .always(function () {
+                autocompleteXhr = null;
+            });
     }
 
     // Debounced autocomplete on typing
@@ -162,9 +196,9 @@ $(function () {
 
     // Click any low-stock book row to inspect immediately
     $(document).on('click', '.btn-link-isbn', function () {
-        const isbn = $(this).data('isbn');
+        const isbn = $(this).attr('data-isbn') || '';
         $isbnInput.val(isbn);
-        lookupByIsbn(String(isbn));
+        lookupByIsbn(isbn);
     });
 
     // Update shelf location via AJAX PATCH with X-CSRF-TOKEN header
@@ -191,14 +225,12 @@ $(function () {
             .done(function (res) {
                 if (res && res.success && res.data) {
                     renderBook(res.data);
+                    $('.low-stock-shelf[data-book-id="' + res.data.id + '"]').text(res.data.shelfLocation);
                     showStatus('success', 'Đã cập nhật vị trí kệ thành công: ' + res.data.shelfLocation);
                 }
             })
             .fail(function (xhr) {
-                const msg = xhr.responseJSON && xhr.responseJSON.message
-                    ? xhr.responseJSON.message
-                    : 'Không thể cập nhật vị trí kệ.';
-                showStatus('error', msg);
+                showStatus('error', extractAjaxError(xhr, 'Không thể cập nhật vị trí kệ.'));
             })
             .always(function () {
                 $btn.prop('disabled', false).text('Lưu vị trí kệ');

@@ -20,7 +20,8 @@ export function AuthProvider({ children }) {
       try {
         const user = await authApi.me();
         if (active) {
-          const updated = { ...stored, user };
+          const latest = getStoredAuth() || stored;
+          const updated = { ...latest, user };
           setStoredAuth(updated);
           setAuth(updated);
         }

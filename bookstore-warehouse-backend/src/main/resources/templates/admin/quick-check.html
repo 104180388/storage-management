@@ -26,7 +26,6 @@
     <div class="nav-user">
         <span>Xin chào, <strong sec:authentication="name">user</strong></span>
         <form th:action="@{/admin/logout}" method="post" style="margin: 0;">
-            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
             <button type="submit" class="btn btn-ghost-light">Đăng xuất</button>
         </form>
     </div>
@@ -151,7 +150,7 @@
                                 <span th:text="${book.title}">Tên sách</span>
                             </button>
                         </td>
-                        <td style="white-space: nowrap;"><span class="badge badge-neutral mono" th:text="${book.shelfLocation}">A1-01</span></td>
+                        <td style="white-space: nowrap;"><span class="badge badge-neutral mono low-stock-shelf" th:attr="data-book-id=${book.id}" th:text="${book.shelfLocation}">A1-01</span></td>
                         <td class="text-right" style="white-space: nowrap;">
                             <span class="badge badge-danger" th:text="${book.stockQuantity}">0</span>
                         </td>
@@ -183,11 +182,11 @@
                     </tr>
                     <tr th:each="tx : ${recentTransactions}">
                         <td class="mono" style="white-space: nowrap;"><strong th:text="${tx.code}">IN-001</strong></td>
-                        <td style="white-space: nowrap;"><span class="badge badge-neutral" th:text="${tx.type}">INBOUND</span></td>
+                        <td style="white-space: nowrap;"><span class="badge badge-neutral" th:text="${typeLabels.get(tx.type.name())}">Nhập kho</span></td>
                         <td style="white-space: nowrap;">
                             <span class="badge"
                                   th:classappend="${tx.status.name() == 'COMPLETED'} ? ' badge-success' : (${tx.status.name() == 'PENDING'} ? ' badge-warning' : ' badge-danger')"
-                                  th:text="${tx.status}">PENDING</span>
+                                  th:text="${statusLabels.get(tx.status.name())}">Chờ duyệt</span>
                         </td>
                         <td class="text-right" style="white-space: nowrap;">
                             <a th:href="@{'/admin/transactions/' + ${tx.id} + '/print'}" class="btn btn-outline btn-sm">In phiếu</a>

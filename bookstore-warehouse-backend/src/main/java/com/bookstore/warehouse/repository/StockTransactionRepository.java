@@ -49,14 +49,6 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
 
     boolean existsBySupplierId(Long supplierId);
 
-    @Query("""
-            SELECT t.type, COUNT(t.id)
-            FROM StockTransaction t
-            WHERE t.status = :status AND t.completedAt >= :since
-            GROUP BY t.type
-            """)
-    List<Object[]> countCompletedByTypeSince(@Param("status") TransactionStatus status, @Param("since") Instant since);
-
     @EntityGraph(attributePaths = {"supplier", "createdBy", "approvedBy"})
-    List<StockTransaction> findTop10ByOrderByCreatedAtDesc();
+    List<StockTransaction> findTop10ByOrderByCreatedAtDescIdDesc();
 }

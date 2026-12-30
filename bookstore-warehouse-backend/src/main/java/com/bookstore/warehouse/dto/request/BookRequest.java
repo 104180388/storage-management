@@ -27,6 +27,7 @@ public record BookRequest(
 
         @NotBlank(message = "Vị trí kệ không được để trống")
         @Size(max = 50, message = "Vị trí kệ tối đa 50 ký tự")
+        @Pattern(regexp = "^[A-Za-z0-9\\-_\\s]+$", message = "Vị trí kệ chỉ gồm chữ cái, số, dấu gạch ngang hoặc gạch dưới")
         String shelfLocation,
 
         @Min(value = 0, message = "Tồn kho ban đầu phải lớn hơn hoặc bằng 0")
@@ -38,5 +39,6 @@ public record BookRequest(
 
         @NotNull(message = "Giá vốn đơn vị không được để trống")
         @DecimalMin(value = "0.0", inclusive = true, message = "Giá vốn phải >= 0")
+        @Digits(integer = 12, fraction = 2, message = "Giá vốn vượt quá phạm vi cho phép")
         BigDecimal unitPrice
 ) {}
