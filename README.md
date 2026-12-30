@@ -25,7 +25,7 @@ Hệ thống Quản lý Kho hàng Nhà sách theo kiến trúc **Hybrid Monolith
 
 | Vai trò | Tên đăng nhập | Mật khẩu | Quyền hạn chính |
 | --- | --- | --- | --- |
-| `ROLE_ADMIN` | `admin` | `admin123` | Toàn quyền (bao gồm quản trị tài khoản và xóa mềm đầu sách) |
+| `ROLE_ADMIN` | `admin` | `admin123` | Toàn quyền (bao gồm quản trị tài khoản và xóa đầu sách) |
 | `ROLE_MANAGER` | `manager` | `manager123` | Thêm/sửa danh mục, tạo/duyệt/hủy phiếu kho & kiểm kê, xem thẻ kho & báo cáo |
 | `ROLE_STAFF` | `staff` | `staff123` | Xem tồn kho, cập nhật nhanh vị trí kệ, tạo phiếu `PENDING`, tạo yêu cầu kiểm kê |
 

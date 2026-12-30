@@ -321,20 +321,7 @@ export default function AuditPage() {
           </h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
             {pendingAudits.map((tx) => (
-              <div
-                key={tx.id}
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '0.75rem',
-                  padding: '0.75rem 0.9rem',
-                  border: '1px solid #fde68a',
-                  background: '#fffbeb',
-                  borderRadius: '9px',
-                }}
-              >
+              <div key={tx.id} className="pending-audit-item">
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <strong className="mono">{tx.code}</strong>

@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { reportsApi } from '../../api/endpoints';
 import { extractErrorMessage } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-import { LowStockBadge, TypeBadge } from '../../components/LowStockBadge';
+import { LowStockBadge, StockLevelMeter, TypeBadge } from '../../components/LowStockBadge';
 import Pagination from '../../components/Pagination';
 import { formatCurrency, formatDateTime } from '../../utils/format';
 
@@ -156,7 +156,10 @@ export default function ReportsPage() {
                       <td className="nowrap">{book.categoryName}</td>
                       <td className="mono nowrap">{book.shelfLocation}</td>
                       <td className="text-right nowrap">
-                        <strong>{book.stockQuantity}</strong>
+                        <div className="stock-cell">
+                          <strong>{book.stockQuantity}</strong>
+                          <StockLevelMeter stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
+                        </div>
                       </td>
                       <td className="text-right nowrap">{book.minStockLevel}</td>
                       <td className="nowrap">
@@ -222,7 +225,10 @@ export default function ReportsPage() {
                       <td className="nowrap">{book.categoryName}</td>
                       <td className="mono nowrap">{book.shelfLocation}</td>
                       <td className="text-right nowrap">
-                        <strong>{book.stockQuantity}</strong>
+                        <div className="stock-cell">
+                          <strong>{book.stockQuantity}</strong>
+                          <StockLevelMeter stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
+                        </div>
                       </td>
                       <td className="text-right nowrap">
                         {formatCurrency(Number(book.unitPrice) * Number(book.stockQuantity))}
@@ -258,11 +264,19 @@ export default function ReportsPage() {
             <div style={{ width: '100%', height: 280, marginBottom: '1.25rem' }}>
               <ResponsiveContainer>
                 <BarChart data={valuation.categories} margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="categoryName" />
-                  <YAxis />
-                  <Tooltip formatter={(val) => formatCurrency(val)} />
-                  <Bar dataKey="totalValue" name="Giá trị tồn (VNĐ)" fill="#1d4ed8" radius={[5, 5, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                  <XAxis dataKey="categoryName" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    formatter={(val) => formatCurrency(val)}
+                    contentStyle={{
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                      borderRadius: '10px',
+                      color: 'var(--text)',
+                    }}
+                  />
+                  <Bar dataKey="totalValue" name="Giá trị tồn (VNĐ)" fill="#4f46e5" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

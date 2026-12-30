@@ -38,6 +38,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
 
   // Detail Modal
   const [detailTx, setDetailTx] = useState(null);
+  const [detailError, setDetailError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
 
   const loadTransactions = async (targetPage = page) => {
@@ -185,6 +186,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
 
   const openDetail = async (id) => {
     setError('');
+    setDetailError('');
     try {
       const detail = await transactionsApi.detail(id);
       setDetailTx(detail);
@@ -202,6 +204,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
     }
     setActionBusy(true);
     setError('');
+    setDetailError('');
     try {
       const updated = await transactionsApi.approve(tx.id);
       setFeedback(`Đã phê duyệt phiếu ${updated.code} và ghi nhận vào sổ lịch sử tồn kho.`);
@@ -209,7 +212,12 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       loadTransactions(page);
       booksApi.list({ page: 0, size: 100, sortBy: 'title', sortDir: 'asc' }).then((r) => setBooks(r.content || []));
     } catch (err) {
-      setError(extractErrorMessage(err, 'Phê duyệt phiếu thất bại'));
+      const msg = extractErrorMessage(err, 'Phê duyệt phiếu thất bại');
+      if (detailTx?.id === tx.id) {
+        setDetailError(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -219,13 +227,19 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
     if (!window.confirm(`Xác nhận hủy phiếu ${tx.code}?`)) return;
     setActionBusy(true);
     setError('');
+    setDetailError('');
     try {
       const updated = await transactionsApi.cancel(tx.id);
       setFeedback(`Đã hủy phiếu ${updated.code}.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
       loadTransactions(page);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Hủy phiếu thất bại'));
+      const msg = extractErrorMessage(err, 'Hủy phiếu thất bại');
+      if (detailTx?.id === tx.id) {
+        setDetailError(msg);
+      } else {
+        setError(msg);
+      }
     } finally {
       setActionBusy(false);
     }
@@ -307,9 +321,31 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       </section>
 
       <section className="card" aria-labelledby="tx-table-title">
-        <h2 id="tx-table-title" style={{ marginTop: 0, marginBottom: '0.85rem', fontSize: '1.05rem' }}>
-          {isInbound ? 'Danh sách phiếu Nhập kho' : 'Danh sách phiếu Xuất kho'} ({txPage.totalElements})
-        </h2>
+        <div className="card-header">
+          <h2 id="tx-table-title">
+            {isInbound ? 'Danh sách phiếu Nhập kho' : 'Danh sách phiếu Xuất kho'} ({txPage.totalElements})
+          </h2>
+          <div className="chip-row" style={{ marginBottom: 0 }} role="group" aria-label="Lọc nhanh trạng thái phiếu">
+            {[
+              { value: '', label: 'Tất cả' },
+              { value: 'PENDING', label: 'Chờ duyệt' },
+              { value: 'COMPLETED', label: 'Hoàn tất' },
+              { value: 'CANCELLED', label: 'Đã hủy' },
+            ].map((chip) => (
+              <button
+                key={chip.value || 'ALL'}
+                type="button"
+                className={`filter-chip ${statusFilter === chip.value ? 'active' : ''}`}
+                onClick={() => {
+                  setStatusFilter(chip.value);
+                  setPage(0);
+                }}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div tabIndex={0} role="region" aria-labelledby="tx-table-title" className="table-wrapper">
           <table className="data-table">
@@ -573,7 +609,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                       id={`row-cost-${idx}`}
                       type="number"
                       min="0"
-                      step="1000"
+                      step="1"
                       value={row.unitCost}
                       onChange={(e) =>
                         setItems((prev) =>
@@ -626,12 +662,20 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       {/* Transaction Detail Modal */}
       <ModalDialog
         open={Boolean(detailTx)}
-        onClose={() => setDetailTx(null)}
+        onClose={() => {
+          setDetailTx(null);
+          setDetailError('');
+        }}
         title={detailTx ? `Chi tiết phiếu ${detailTx.code}` : 'Chi tiết phiếu'}
         size="lg"
       >
         {detailTx && (
           <div>
+            {detailError && (
+              <div className="alert alert-error" role="alert">
+                {detailError}
+              </div>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', marginBottom: '1rem' }}>
               <TypeBadge type={detailTx.type} />
               <StatusBadge status={detailTx.status} />

@@ -1,11 +1,39 @@
 export function LowStockBadge({ stockQuantity, minStockLevel }) {
   if (stockQuantity <= 0) {
-    return <span className="badge badge-danger">Hết hàng</span>;
+    return (
+      <span className="badge badge-danger">
+        <span className="status-dot" aria-hidden="true" />
+        Hết hàng
+      </span>
+    );
   }
   if (stockQuantity <= minStockLevel) {
-    return <span className="badge badge-warning">Sắp hết ({stockQuantity}/{minStockLevel})</span>;
+    return (
+      <span className="badge badge-warning">
+        <span className="status-dot" aria-hidden="true" />
+        Sắp hết ({stockQuantity}/{minStockLevel})
+      </span>
+    );
   }
-  return <span className="badge badge-success">Ổn định</span>;
+  return (
+    <span className="badge badge-success">
+      <span className="status-dot" aria-hidden="true" />
+      Ổn định
+    </span>
+  );
+}
+
+export function StockLevelMeter({ stockQuantity, minStockLevel }) {
+  const safeMin = Math.max(1, Number(minStockLevel || 1));
+  const ratio = Math.min(100, Math.round((Number(stockQuantity || 0) / (safeMin * 2)) * 100));
+  const tone =
+    stockQuantity <= 0 ? 'danger' : stockQuantity <= minStockLevel ? 'warning' : 'success';
+
+  return (
+    <div className="stock-meter" aria-hidden="true">
+      <div className={`stock-meter-fill ${tone}`} style={{ width: `${Math.max(stockQuantity > 0 ? 8 : 0, ratio)}%` }} />
+    </div>
+  );
 }
 
 export function StatusBadge({ status }) {
@@ -15,7 +43,12 @@ export function StatusBadge({ status }) {
     CANCELLED: { label: 'Đã hủy', cls: 'badge-danger' },
   };
   const info = map[status] || { label: status, cls: 'badge-neutral' };
-  return <span className={`badge ${info.cls}`}>{info.label}</span>;
+  return (
+    <span className={`badge ${info.cls}`}>
+      <span className="status-dot" aria-hidden="true" />
+      {info.label}
+    </span>
+  );
 }
 
 export function TypeBadge({ type }) {

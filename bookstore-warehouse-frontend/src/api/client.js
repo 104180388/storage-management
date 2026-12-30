@@ -111,11 +111,13 @@ apiClient.interceptors.response.use(
 export function extractErrorMessage(error, fallback = 'Đã xảy ra lỗi không xác định') {
   const data = error?.response?.data;
   if (data?.errors && typeof data.errors === 'object' && !Array.isArray(data.errors)) {
-    const entries = Object.entries(data.errors)
-      .filter(([k]) => !['isbn13', 'sku', 'availableQuantity', 'requestedQuantity'].includes(k))
-      .map(([, v]) => v);
-    if (entries.length > 0) {
-      return `${data.message}: ${entries.join('; ')}`;
+    const isStockDetails =
+      'availableQuantity' in data.errors && 'requestedQuantity' in data.errors;
+    if (!isStockDetails) {
+      const entries = Object.values(data.errors).filter(Boolean);
+      if (entries.length > 0) {
+        return `${data.message}: ${entries.join('; ')}`;
+      }
     }
   }
   return data?.message || error?.message || fallback;

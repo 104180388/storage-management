@@ -14,6 +14,7 @@ export default function UsersPage() {
   const [feedback, setFeedback] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
     username: '',
@@ -40,12 +41,14 @@ export default function UsersPage() {
 
   const openCreate = () => {
     setEditing(null);
+    setModalError('');
     setForm({ username: '', password: '', fullName: '', role: 'ROLE_STAFF', active: true, newPassword: '' });
     setModalOpen(true);
   };
 
   const openEdit = (user) => {
     setEditing(user);
+    setModalError('');
     setForm({
       username: user.username,
       password: '',
@@ -59,7 +62,7 @@ export default function UsersPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
-    setError('');
+    setModalError('');
     try {
       if (editing) {
         await usersApi.update(editing.id, {
@@ -82,7 +85,7 @@ export default function UsersPage() {
       setModalOpen(false);
       loadUsers(page);
     } catch (err) {
-      setError(extractErrorMessage(err, 'Không thể lưu tài khoản'));
+      setModalError(extractErrorMessage(err, 'Không thể lưu tài khoản'));
     }
   };
 
@@ -185,10 +188,18 @@ export default function UsersPage() {
 
       <ModalDialog
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => {
+          setModalOpen(false);
+          setModalError('');
+        }}
         title={editing ? `Cập nhật tài khoản @${editing.username}` : 'Tạo tài khoản người dùng mới'}
         size="sm"
       >
+        {modalError && (
+          <div className="alert alert-error" role="alert">
+            {modalError}
+          </div>
+        )}
         <form onSubmit={handleSave}>
           {!editing && (
             <>

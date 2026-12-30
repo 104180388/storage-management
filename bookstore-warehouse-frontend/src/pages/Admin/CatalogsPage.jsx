@@ -23,6 +23,7 @@ export default function CatalogsPage() {
   const [supModal, setSupModal] = useState(false);
   const [editingSup, setEditingSup] = useState(null);
   const [supForm, setSupForm] = useState({ name: '', phone: '', email: '', address: '', taxCode: '' });
+  const [modalError, setModalError] = useState('');
 
   const loadAll = async () => {
     setError('');
@@ -41,7 +42,7 @@ export default function CatalogsPage() {
 
   const saveCategory = async (e) => {
     e.preventDefault();
-    setError('');
+    setModalError('');
     try {
       if (editingCat) {
         await categoriesApi.update(editingCat.id, catForm);
@@ -53,7 +54,7 @@ export default function CatalogsPage() {
       setCatModal(false);
       loadAll();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Không thể lưu thể loại'));
+      setModalError(extractErrorMessage(err, 'Không thể lưu thể loại'));
     }
   };
 
@@ -71,7 +72,7 @@ export default function CatalogsPage() {
 
   const saveSupplier = async (e) => {
     e.preventDefault();
-    setError('');
+    setModalError('');
     try {
       if (editingSup) {
         await suppliersApi.update(editingSup.id, supForm);
@@ -83,7 +84,7 @@ export default function CatalogsPage() {
       setSupModal(false);
       loadAll();
     } catch (err) {
-      setError(extractErrorMessage(err, 'Không thể lưu nhà cung cấp'));
+      setModalError(extractErrorMessage(err, 'Không thể lưu nhà cung cấp'));
     }
   };
 
@@ -113,6 +114,7 @@ export default function CatalogsPage() {
             type="button"
             className="btn btn-primary"
             onClick={() => {
+              setModalError('');
               if (tab === 'categories') {
                 setEditingCat(null);
                 setCatForm({ name: '', code: '', description: '' });
@@ -192,6 +194,7 @@ export default function CatalogsPage() {
                             className="btn btn-outline btn-sm"
                             aria-label={`Sửa thể loại ${cat.name}`}
                             onClick={() => {
+                              setModalError('');
                               setEditingCat(cat);
                               setCatForm({ name: cat.name, code: cat.code, description: cat.description || '' });
                               setCatModal(true);
@@ -250,6 +253,7 @@ export default function CatalogsPage() {
                             className="btn btn-outline btn-sm"
                             aria-label={`Sửa nhà cung cấp ${sup.name}`}
                             onClick={() => {
+                              setModalError('');
                               setEditingSup(sup);
                               setSupForm({
                                 name: sup.name,
@@ -286,10 +290,18 @@ export default function CatalogsPage() {
 
       <ModalDialog
         open={catModal}
-        onClose={() => setCatModal(false)}
+        onClose={() => {
+          setCatModal(false);
+          setModalError('');
+        }}
         title={editingCat ? 'Cập nhật thể loại' : 'Thêm thể loại sách mới'}
         size="sm"
       >
+        {modalError && (
+          <div className="alert alert-error" role="alert">
+            {modalError}
+          </div>
+        )}
         <form onSubmit={saveCategory}>
           <div className="field">
             <label htmlFor="cat-code">Mã thể loại *</label>
@@ -334,9 +346,17 @@ export default function CatalogsPage() {
 
       <ModalDialog
         open={supModal}
-        onClose={() => setSupModal(false)}
+        onClose={() => {
+          setSupModal(false);
+          setModalError('');
+        }}
         title={editingSup ? 'Cập nhật nhà cung cấp' : 'Thêm nhà cung cấp mới'}
       >
+        {modalError && (
+          <div className="alert alert-error" role="alert">
+            {modalError}
+          </div>
+        )}
         <form onSubmit={saveSupplier}>
           <div className="field">
             <label htmlFor="sup-name">Tên nhà cung cấp *</label>
