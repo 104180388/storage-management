@@ -88,6 +88,7 @@ public interface BookRepository extends JpaRepository<Book, Long> {
               AND NOT EXISTS (
                   SELECT 1 FROM InventoryLog l
                   WHERE l.book.id = b.id
+                    AND l.transaction.type = com.bookstore.warehouse.entity.TransactionType.OUTBOUND
                     AND l.changeAmount < 0
                     AND l.createdAt >= :cutoff
               )

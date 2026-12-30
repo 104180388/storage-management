@@ -86,7 +86,7 @@ public class BookApiController {
     @PreAuthorize("hasRole('ADMIN')")
     public ApiResponse<Void> softDeleteBook(@PathVariable Long id) {
         bookService.softDeleteBook(id);
-        return ApiResponse.ok("Đã xóa mềm đầu sách thành công", null);
+        return ApiResponse.ok("Đã xóa đầu sách thành công", null);
     }
 
     @GetMapping("/{id}/logs")

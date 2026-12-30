@@ -24,6 +24,7 @@ $(function () {
     }
 
     function hideAutocomplete() {
+        clearTimeout(debounceTimer);
         $autocompleteList.addClass('hidden').empty();
     }
 

@@ -99,7 +99,7 @@ public class SecurityConfig {
                 .securityMatcher("/**")
                 .csrf(Customizer.withDefaults())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/admin/login", "/css/**", "/js/**", "/images/**", "/webjars/**", "/error").permitAll()
+                        .requestMatchers("/admin/login", "/css/**", "/js/**", "/images/**", "/webjars/**", "/favicon.ico", "/error").permitAll()
                         .requestMatchers("/", "/admin/**", "/ajax/**").hasAnyRole("ADMIN", "MANAGER", "STAFF")
                         .anyRequest().authenticated())
                 .formLogin(form -> form

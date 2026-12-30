@@ -62,8 +62,13 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng ID=" + id));
 
-        if (user.getUsername().equalsIgnoreCase(currentUsername) && Boolean.FALSE.equals(request.active())) {
-            throw new InvalidBusinessOperationException("Không thể tự vô hiệu hóa tài khoản đang đăng nhập");
+        if (user.getUsername().equalsIgnoreCase(currentUsername)) {
+            if (Boolean.FALSE.equals(request.active())) {
+                throw new InvalidBusinessOperationException("Không thể tự vô hiệu hóa tài khoản đang đăng nhập");
+            }
+            if (request.role() != com.bookstore.warehouse.entity.Role.ROLE_ADMIN) {
+                throw new InvalidBusinessOperationException("Không thể tự hạ quyền tài khoản quản trị đang đăng nhập");
+            }
         }
 
         user.setFullName(request.fullName().trim());

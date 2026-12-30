@@ -72,7 +72,9 @@ public class StockTransactionService {
             Object[] summary = summaryMap.get(tx.getId());
             int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
             int totalQty = summary != null ? ((Number) summary[2]).intValue() : 0;
-            BigDecimal totalAmount = summary != null ? (BigDecimal) summary[3] : BigDecimal.ZERO;
+            BigDecimal totalAmount = summary != null && summary[3] != null
+                    ? (summary[3] instanceof BigDecimal bd ? bd : new BigDecimal(summary[3].toString()))
+                    : BigDecimal.ZERO;
             return new TransactionResponse(
                     tx.getId(),
                     tx.getCode(),

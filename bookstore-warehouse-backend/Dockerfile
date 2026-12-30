@@ -26,6 +26,6 @@ USER appuser
 EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=25s --retries=10 \
-  CMD wget -qO- http://localhost:8080/admin/login > /dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/admin/login > /dev/null || exit 1
 
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "/app/app.jar"]

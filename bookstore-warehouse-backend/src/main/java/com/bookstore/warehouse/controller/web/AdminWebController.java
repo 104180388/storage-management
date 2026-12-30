@@ -6,12 +6,14 @@ import com.bookstore.warehouse.entity.TransactionStatus;
 import com.bookstore.warehouse.entity.TransactionType;
 import com.bookstore.warehouse.service.ReportService;
 import com.bookstore.warehouse.service.StockTransactionService;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -20,10 +22,20 @@ public class AdminWebController {
 
     private final ReportService reportService;
     private final StockTransactionService transactionService;
+    private final String frontendUrl;
 
-    public AdminWebController(ReportService reportService, StockTransactionService transactionService) {
+    public AdminWebController(
+            ReportService reportService,
+            StockTransactionService transactionService,
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.reportService = reportService;
         this.transactionService = transactionService;
+        this.frontendUrl = frontendUrl;
+    }
+
+    @ModelAttribute("frontendUrl")
+    public String frontendUrl() {
+        return frontendUrl;
     }
 
     @GetMapping("/")

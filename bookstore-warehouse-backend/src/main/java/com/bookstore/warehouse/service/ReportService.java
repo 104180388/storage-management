@@ -67,11 +67,18 @@ public class ReportService {
                         (String) row[1],
                         ((Number) row[2]).longValue(),
                         ((Number) row[3]).longValue(),
-                        (BigDecimal) row[4]
+                        toBigDecimal(row[4])
                 ))
                 .toList();
 
         return new ValuationReportResponse(totalTitles, totalUnits, totalValue, categories);
+    }
+
+    private BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        return value instanceof BigDecimal bd ? bd : new BigDecimal(value.toString());
     }
 
     @Transactional(readOnly = true)
