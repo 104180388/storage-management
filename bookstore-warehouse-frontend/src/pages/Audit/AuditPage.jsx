@@ -47,6 +47,7 @@ export default function AuditPage() {
 
   const zoneReqIdRef = useRef(0);
   const historyReqIdRef = useRef(0);
+  const detailReqIdRef = useRef(0);
 
   const loadBooksForZone = async (zone = shelfZone) => {
     const reqId = ++zoneReqIdRef.current;
@@ -178,12 +179,15 @@ export default function AuditPage() {
   };
 
   const openDetail = async (id) => {
+    const reqId = ++detailReqIdRef.current;
     setError('');
     setDetailError('');
     try {
       const detail = await transactionsApi.detail(id);
+      if (reqId !== detailReqIdRef.current) return;
       setDetailTx(detail);
     } catch (err) {
+      if (reqId !== detailReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải chi tiết biên bản kiểm kê'));
     }
   };
@@ -197,6 +201,7 @@ export default function AuditPage() {
       const updated = await transactionsApi.approve(tx.id);
       setFeedback(`Đã duyệt biên bản kiểm kê ${updated.code} và cập nhật tồn kho thực tế.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
+      window.dispatchEvent(new Event('bwms:inventory-changed'));
       loadPendingAudits();
       loadAuditHistory(historyPageNum);
       loadBooksForZone(appliedShelfZone);
@@ -450,7 +455,7 @@ export default function AuditPage() {
                     {tx.note ? ` • ${tx.note}` : ''}
                   </div>
                 </div>
-                <div className="btn-group-nowrap">
+                <div className="btn-group">
                   <button
                     type="button"
                     className="btn btn-outline btn-sm"
@@ -570,6 +575,7 @@ export default function AuditPage() {
       <ModalDialog
         open={Boolean(detailTx)}
         onClose={() => {
+          detailReqIdRef.current += 1;
           setDetailTx(null);
           setDetailError('');
         }}

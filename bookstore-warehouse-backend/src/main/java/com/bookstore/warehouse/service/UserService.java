@@ -10,6 +10,7 @@ import com.bookstore.warehouse.exception.InvalidBusinessOperationException;
 import com.bookstore.warehouse.exception.ResourceNotFoundException;
 import com.bookstore.warehouse.repository.RefreshTokenRepository;
 import com.bookstore.warehouse.repository.UserRepository;
+import com.bookstore.warehouse.util.SqlLikeUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,10 +35,10 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> getUsers(String keyword, Pageable pageable) {
-        Page<User> page = (keyword == null || keyword.isBlank())
+        String escaped = SqlLikeUtils.escape(keyword);
+        Page<User> page = (escaped == null)
                 ? userRepository.findAll(pageable)
-                : userRepository.findByUsernameContainingIgnoreCaseOrFullNameContainingIgnoreCase(
-                        keyword.trim(), keyword.trim(), pageable);
+                : userRepository.searchUsers(escaped, pageable);
         return PageResponse.from(page.map(UserResponse::from));
     }
 

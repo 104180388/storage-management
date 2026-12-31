@@ -9,7 +9,7 @@ import { RoleBadge } from '../../components/LowStockBadge';
 import { formatDateTime } from '../../utils/format';
 
 export default function UsersPage() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, updateCurrentUser } = useAuth();
   const [usersPage, setUsersPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -80,12 +80,15 @@ export default function UsersPage() {
     setSaving(true);
     try {
       if (editing) {
-        await usersApi.update(editing.id, {
+        const saved = await usersApi.update(editing.id, {
           fullName: form.fullName,
           role: form.role,
           active: form.active,
           newPassword: form.newPassword.trim() ? form.newPassword : null,
         });
+        if (editing.id === currentUser?.id) {
+          updateCurrentUser(saved);
+        }
         setFeedback(`Đã cập nhật tài khoản @${editing.username}.`);
       } else {
         await usersApi.create({

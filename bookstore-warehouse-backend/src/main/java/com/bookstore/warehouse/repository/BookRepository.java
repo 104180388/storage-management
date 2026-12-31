@@ -48,14 +48,14 @@ public interface BookRepository extends JpaRepository<Book, Long> {
             SELECT b FROM Book b
             WHERE b.deleted = false
               AND (:keyword IS NULL OR :keyword = ''
-                   OR LOWER(b.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(b.author) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR b.isbn13 LIKE CONCAT('%', :keyword, '%')
-                   OR LOWER(b.sku) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(b.shelfLocation) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(b.title) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+                   OR LOWER(b.author) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+                   OR b.isbn13 LIKE CONCAT('%', :keyword, '%') ESCAPE '!'
+                   OR LOWER(b.sku) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+                   OR LOWER(b.shelfLocation) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!')
               AND (:categoryId IS NULL OR b.category.id = :categoryId)
               AND (:shelfZone IS NULL OR :shelfZone = ''
-                   OR LOWER(b.shelfLocation) LIKE LOWER(CONCAT(:shelfZone, '%')))
+                   OR LOWER(b.shelfLocation) LIKE LOWER(CONCAT(:shelfZone, '%')) ESCAPE '!')
               AND (:lowStockOnly = false OR b.stockQuantity <= b.minStockLevel)
             """)
     Page<Book> searchBooks(

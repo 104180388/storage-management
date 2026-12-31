@@ -81,6 +81,17 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateCurrentUser = (updatedUser) => {
+    if (!updatedUser) return;
+    setAuth((prev) => {
+      const base = prev || getStoredAuth();
+      if (!base?.accessToken) return prev;
+      const next = { ...base, user: { ...base.user, ...updatedUser } };
+      setStoredAuth(next);
+      return next;
+    });
+  };
+
   const value = useMemo(() => {
     const user = auth?.user || null;
     const role = user?.role || null;
@@ -93,6 +104,7 @@ export function AuthProvider({ children }) {
       isManagerOrAdmin: role === 'ROLE_ADMIN' || role === 'ROLE_MANAGER',
       login,
       logout,
+      updateCurrentUser,
     };
   }, [auth, initializing]);
 

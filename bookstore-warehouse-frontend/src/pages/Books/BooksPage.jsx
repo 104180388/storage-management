@@ -217,6 +217,7 @@ export default function BooksPage() {
         await booksApi.create(payload);
         setFeedback(`Đã thêm đầu sách mới "${payload.title}".`);
       }
+      window.dispatchEvent(new Event('bwms:inventory-changed'));
       setFormModalOpen(false);
       loadBooks(page);
     } catch (err) {
@@ -233,6 +234,7 @@ export default function BooksPage() {
     setError('');
     try {
       await booksApi.softDelete(book.id);
+      window.dispatchEvent(new Event('bwms:inventory-changed'));
       setFeedback(`Đã xóa đầu sách "${book.title}".`);
       if (booksPage.content.length <= 1 && page > 0) {
         setPage(page - 1);

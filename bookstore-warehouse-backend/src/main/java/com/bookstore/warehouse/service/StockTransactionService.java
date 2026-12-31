@@ -9,6 +9,7 @@ import com.bookstore.warehouse.exception.InsufficientStockException;
 import com.bookstore.warehouse.exception.InvalidBusinessOperationException;
 import com.bookstore.warehouse.exception.ResourceNotFoundException;
 import com.bookstore.warehouse.repository.*;
+import com.bookstore.warehouse.util.SqlLikeUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -59,7 +60,7 @@ public class StockTransactionService {
             Instant toDate,
             Pageable pageable) {
         Page<StockTransaction> page = transactionRepository.searchTransactions(
-                type, status, trimToNull(keyword), fromDate, toDate, pageable);
+                type, status, SqlLikeUtils.escape(keyword), fromDate, toDate, pageable);
 
         List<Long> txIds = page.getContent().stream().map(StockTransaction::getId).toList();
         Map<Long, Object[]> summaryMap = new HashMap<>();
@@ -121,6 +122,10 @@ public class StockTransactionService {
             }
         }
 
+        OutboundReason resolvedOutboundReason = request.type() == TransactionType.OUTBOUND
+                ? (request.outboundReason() != null ? request.outboundReason() : OutboundReason.RETAIL_COUNTER)
+                : null;
+
         Supplier supplier = null;
         if (request.type() == TransactionType.INBOUND) {
             if (request.supplierId() == null) {
@@ -133,6 +138,10 @@ public class StockTransactionService {
                 throw new InvalidBusinessOperationException("Phiếu kiểm kê không được gắn nhà cung cấp");
             }
         } else if (request.supplierId() != null) {
+            if (resolvedOutboundReason != OutboundReason.RETURN_DEFECTIVE) {
+                throw new InvalidBusinessOperationException(
+                        "Chỉ phiếu xuất trả hàng lỗi về nhà cung cấp mới được gắn Nhà cung cấp");
+            }
             supplier = supplierRepository.findById(request.supplierId())
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp ID=" + request.supplierId()));
         }
@@ -142,9 +151,7 @@ public class StockTransactionService {
         tx.setType(request.type());
         tx.setStatus(TransactionStatus.PENDING);
         tx.setSupplier(supplier);
-        tx.setOutboundReason(request.type() == TransactionType.OUTBOUND
-                ? (request.outboundReason() != null ? request.outboundReason() : OutboundReason.RETAIL_COUNTER)
-                : null);
+        tx.setOutboundReason(resolvedOutboundReason);
         tx.setAuditScope(request.type() == TransactionType.ADJUSTMENT
                 ? (trimToNull(request.auditScope()) != null ? request.auditScope().trim() : "Toàn kho")
                 : null);
@@ -177,10 +184,15 @@ public class StockTransactionService {
                 int systemQty = book.getStockQuantity();
                 int actualQty = itemReq.actualQuantity();
                 int variance = actualQty - systemQty;
+                String reason = trimToNull(itemReq.varianceReason());
+                if (variance != 0 && reason == null) {
+                    throw new InvalidBusinessOperationException(
+                            "Vui lòng nhập lý do chênh lệch cho sách '" + book.getTitle() + "'");
+                }
                 item.setSystemQuantity(systemQty);
                 item.setActualQuantity(actualQty);
                 item.setQuantity(variance);
-                item.setVarianceReason(trimToNull(itemReq.varianceReason()));
+                item.setVarianceReason(reason);
             } else {
                 if (itemReq.quantity() == null || itemReq.quantity() <= 0) {
                     throw new InvalidBusinessOperationException(

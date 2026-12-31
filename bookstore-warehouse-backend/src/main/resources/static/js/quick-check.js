@@ -11,8 +11,15 @@ $(function () {
 
     let debounceTimer = null;
     let autocompleteXhr = null;
+    let lookupXhr = null;
+
+    const SESSION_EXPIRED_MSG =
+        'Phiên làm việc hoặc mã bảo mật CSRF đã hết hạn. Vui lòng tải lại trang (F5) để đăng nhập lại.';
 
     function extractAjaxError(xhr, fallback) {
+        if (xhr && (xhr.status === 401 || xhr.status === 403)) {
+            return SESSION_EXPIRED_MSG;
+        }
         const res = xhr && xhr.responseJSON;
         if (res && res.errors && typeof res.errors === 'object' && !Array.isArray(res.errors)) {
             const details = Object.values(res.errors).filter(Boolean);
@@ -38,6 +45,13 @@ $(function () {
             .text(message);
     }
 
+    function abortLookup() {
+        if (lookupXhr) {
+            lookupXhr.abort();
+            lookupXhr = null;
+        }
+    }
+
     function hideAutocomplete() {
         clearTimeout(debounceTimer);
         if (autocompleteXhr) {
@@ -45,6 +59,21 @@ $(function () {
             autocompleteXhr = null;
         }
         $autocompleteList.addClass('hidden').empty();
+    }
+
+    function isLikelyIsbn13(raw) {
+        const value = String(raw || '').trim();
+        if (!/^[\d\-\s]+$/.test(value)) {
+            return false;
+        }
+        const digits = value.replace(/[\s-]+/g, '');
+        return digits.length === 13 && (digits.startsWith('978') || digits.startsWith('979'));
+    }
+
+    function stockBadgeClass(book) {
+        if (book.stockQuantity <= 0) return 'badge-danger';
+        if (book.stockQuantity <= book.minStockLevel) return 'badge-warning';
+        return 'badge-success';
     }
 
     function renderBook(book) {
@@ -59,14 +88,49 @@ $(function () {
         $('#res-price').text(formatCurrency(book.unitPrice));
         $locationInput.val(book.shelfLocation);
 
-        const $badge = $('#res-stock-badge').removeClass('badge-danger badge-success');
-        if (book.lowStock) {
-            $badge.addClass('badge-danger').text('Sắp hết hàng (<= ' + book.minStockLevel + ')');
+        const $badge = $('#res-stock-badge').removeClass('badge-danger badge-warning badge-success');
+        if (book.stockQuantity <= 0) {
+            $badge.addClass('badge-danger').text('Hết hàng');
+        } else if (book.stockQuantity <= book.minStockLevel) {
+            $badge.addClass('badge-warning').text('Sắp hết hàng (<= ' + book.minStockLevel + ')');
         } else {
-            $badge.addClass('badge-success').text('Tồn kho ổn định');
+            $badge.addClass('badge-success').text('Ổn định');
         }
 
         $resultCard.removeClass('hidden');
+    }
+
+    function renderAutocompleteList(list) {
+        $autocompleteList.empty();
+        if (!list.length) {
+            $autocompleteList.addClass('hidden');
+            return;
+        }
+        list.forEach(function (book) {
+            const $li = $('<li role="option"></li>');
+            const $btn = $('<button type="button" class="autocomplete-item"></button>');
+            const $left = $('<div></div>');
+            $left.append($('<strong></strong>').text(book.title));
+            $left.append($('<div style="font-size:0.8rem;color:#475569;" class="mono"></div>')
+                .text(book.isbn13 + ' • ' + book.sku + ' • ' + book.author));
+            const $right = $('<div style="text-align:right;white-space:nowrap;"></div>');
+            $right.append($('<span class="badge badge-neutral mono"></span>').text(book.shelfLocation));
+            $right.append(' ');
+            $right.append($('<span class="badge"></span>')
+                .addClass(stockBadgeClass(book))
+                .text('Tồn: ' + book.stockQuantity));
+
+            $btn.append($left).append($right);
+            $btn.on('click', function () {
+                $isbnInput.val(book.isbn13);
+                hideAutocomplete();
+                renderBook(book);
+                showStatus('success', 'Đã chọn đầu sách "' + book.title + '" — Kệ ' + book.shelfLocation + '.');
+            });
+            $li.append($btn);
+            $autocompleteList.append($li);
+        });
+        $autocompleteList.removeClass('hidden');
     }
 
     function lookupByIsbn(isbn) {
@@ -76,26 +140,83 @@ $(function () {
             return;
         }
         hideAutocomplete();
+        abortLookup();
         showStatus('info', 'Đang tra cứu mã ISBN ' + cleaned + '...');
 
-        $.ajax({
+        lookupXhr = $.ajax({
             url: '/ajax/books/lookup',
             method: 'GET',
             data: { isbn: cleaned }
-        })
+        });
+        lookupXhr
             .done(function (res) {
                 if (res && res.success && res.data) {
                     renderBook(res.data);
                     showStatus('success', 'Tìm thấy đầu sách tại kệ ' + res.data.shelfLocation + ' (tồn ' + res.data.stockQuantity + ' cuốn).');
                 }
             })
-            .fail(function (xhr) {
+            .fail(function (xhr, textStatus) {
+                if (textStatus === 'abort') return;
                 $resultCard.addClass('hidden');
-                const msg = xhr.responseJSON && xhr.responseJSON.message
-                    ? xhr.responseJSON.message
-                    : 'Không tìm thấy đầu sách tương ứng.';
-                showStatus('error', msg);
+                showStatus('error', extractAjaxError(xhr, 'Không tìm thấy đầu sách tương ứng.'));
+            })
+            .always(function () {
+                lookupXhr = null;
             });
+    }
+
+    function searchByKeywordOnSubmit(keyword) {
+        const trimmed = String(keyword || '').trim();
+        hideAutocomplete();
+        abortLookup();
+        showStatus('info', 'Đang tìm kiếm đầu sách cho từ khóa "' + trimmed + '"...');
+
+        lookupXhr = $.ajax({
+            url: '/ajax/books/search',
+            method: 'GET',
+            data: { q: trimmed }
+        });
+        lookupXhr
+            .done(function (res) {
+                const list = (res && res.data) ? res.data : [];
+                if (list.length === 1) {
+                    hideAutocomplete();
+                    renderBook(list[0]);
+                    showStatus('success', 'Tìm thấy đầu sách "' + list[0].title + '" tại kệ ' + list[0].shelfLocation + ' (tồn ' + list[0].stockQuantity + ' cuốn).');
+                } else if (list.length > 1) {
+                    renderAutocompleteList(list);
+                    showStatus('info', 'Tìm thấy ' + list.length + ' đầu sách — chọn một đầu sách bên dưới.');
+                } else {
+                    hideAutocomplete();
+                    $resultCard.addClass('hidden');
+                    showStatus('error', 'Không tìm thấy đầu sách phù hợp với từ khóa: ' + trimmed);
+                }
+            })
+            .fail(function (xhr, textStatus) {
+                if (textStatus === 'abort') return;
+                hideAutocomplete();
+                $resultCard.addClass('hidden');
+                showStatus('error', extractAjaxError(xhr, 'Không thể tìm kiếm đầu sách.'));
+            })
+            .always(function () {
+                lookupXhr = null;
+            });
+    }
+
+    function handleQuerySubmit(rawValue) {
+        const trimmed = String(rawValue || '').trim();
+        if (!trimmed) {
+            hideAutocomplete();
+            abortLookup();
+            $resultCard.addClass('hidden');
+            showStatus('error', 'Vui lòng nhập mã ISBN-13 hoặc từ khóa tìm kiếm (tên sách, tác giả, SKU).');
+            return;
+        }
+        if (isLikelyIsbn13(trimmed)) {
+            lookupByIsbn(trimmed);
+        } else {
+            searchByKeywordOnSubmit(trimmed);
+        }
     }
 
     function runAutocomplete(keyword) {
@@ -115,42 +236,13 @@ $(function () {
         autocompleteXhr
             .done(function (res) {
                 const list = (res && res.data) ? res.data : [];
-                $autocompleteList.empty();
-                if (!list.length) {
-                    $autocompleteList.addClass('hidden');
-                    return;
-                }
-                list.forEach(function (book) {
-                    const $li = $('<li role="option"></li>');
-                    const $btn = $('<button type="button" class="autocomplete-item"></button>');
-                    const $left = $('<div></div>');
-                    $left.append($('<strong></strong>').text(book.title));
-                    $left.append($('<div style="font-size:0.8rem;color:#475569;" class="mono"></div>')
-                        .text(book.isbn13 + ' • ' + book.sku + ' • ' + book.author));
-                    const $right = $('<div style="text-align:right;white-space:nowrap;"></div>');
-                    $right.append($('<span class="badge badge-neutral mono"></span>').text(book.shelfLocation));
-                    $right.append(' ');
-                    $right.append($('<span class="badge"></span>')
-                        .addClass(book.lowStock ? 'badge-danger' : 'badge-success')
-                        .text('Tồn: ' + book.stockQuantity));
-
-                    $btn.append($left).append($right);
-                    $btn.on('click', function () {
-                        $isbnInput.val(book.isbn13);
-                        hideAutocomplete();
-                        renderBook(book);
-                        showStatus('success', 'Đã chọn đầu sách "' + book.title + '" — Kệ ' + book.shelfLocation + '.');
-                    });
-                    $li.append($btn);
-                    $autocompleteList.append($li);
-                });
-                $autocompleteList.removeClass('hidden');
+                renderAutocompleteList(list);
             })
             .fail(function (xhr, textStatus) {
                 if (textStatus === 'abort') return;
                 $autocompleteList.addClass('hidden').empty();
-                if (xhr.status === 401) {
-                    showStatus('error', 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang và đăng nhập lại.');
+                if (xhr.status === 401 || xhr.status === 403) {
+                    showStatus('error', SESSION_EXPIRED_MSG);
                 }
             })
             .always(function () {
@@ -171,12 +263,7 @@ $(function () {
     $isbnInput.on('keydown', function (e) {
         if (e.key === 'Enter' && !(e.originalEvent && e.originalEvent.isComposing)) {
             e.preventDefault();
-            const val = ($(this).val() || '').trim();
-            if (/^[\d\-\s]{10,17}$/.test(val)) {
-                lookupByIsbn(val);
-            } else {
-                runAutocomplete(val);
-            }
+            handleQuerySubmit($(this).val());
         } else if (e.key === 'Escape') {
             hideAutocomplete();
         }
@@ -184,12 +271,13 @@ $(function () {
 
     $('#isbn-lookup-form').on('submit', function (e) {
         e.preventDefault();
-        lookupByIsbn($isbnInput.val());
+        handleQuerySubmit($isbnInput.val());
     });
 
     $('#btn-clear').on('click', function () {
-        $isbnInput.val('').trigger('focus');
+        abortLookup();
         hideAutocomplete();
+        $isbnInput.val('').trigger('focus');
         $resultCard.addClass('hidden');
         $status.addClass('hidden');
     });

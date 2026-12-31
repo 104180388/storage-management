@@ -110,16 +110,21 @@ export default function Layout() {
 
   useEffect(() => {
     let active = true;
-    reportsApi
-      .lowStock()
-      .then((list) => {
-        if (active && Array.isArray(list)) {
-          setLowStockCount(list.length);
-        }
-      })
-      .catch(() => {});
+    const fetchLowStockCount = () => {
+      reportsApi
+        .lowStock()
+        .then((list) => {
+          if (active && Array.isArray(list)) {
+            setLowStockCount(list.length);
+          }
+        })
+        .catch(() => {});
+    };
+    fetchLowStockCount();
+    window.addEventListener('bwms:inventory-changed', fetchLowStockCount);
     return () => {
       active = false;
+      window.removeEventListener('bwms:inventory-changed', fetchLowStockCount);
     };
   }, [location.pathname]);
 

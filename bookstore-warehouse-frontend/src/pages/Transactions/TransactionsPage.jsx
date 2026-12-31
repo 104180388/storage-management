@@ -17,6 +17,8 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   const { isManagerOrAdmin } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const rowKeyCounter = useRef(1);
+  const txReqIdRef = useRef(0);
+  const detailReqIdRef = useRef(0);
 
   const [txPage, setTxPage] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [books, setBooks] = useState([]);
@@ -53,6 +55,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       .catch(() => {});
 
   const loadTransactions = async (targetPage = page, overrides = {}) => {
+    const reqId = ++txReqIdRef.current;
     setLoading(true);
     setError('');
     try {
@@ -65,16 +68,19 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
         page: targetPage,
         size: 10,
       });
+      if (reqId !== txReqIdRef.current) return;
       setTxPage(data);
     } catch (err) {
+      if (reqId !== txReqIdRef.current) return;
       setError(extractErrorMessage(err, `Không thể tải danh sách phiếu ${isInbound ? 'nhập' : 'xuất'} kho`));
     } finally {
-      setLoading(false);
+      if (reqId === txReqIdRef.current) setLoading(false);
     }
   };
 
   // Reset pagination & transient messages when switching between /inbound and /outbound
   useEffect(() => {
+    detailReqIdRef.current += 1;
     const paramStatus = searchParams.get('status') || '';
     setStatusFilter(paramStatus);
     setKeyword('');
@@ -107,30 +113,9 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   }, []);
 
   useEffect(() => {
-    let active = true;
-    const run = async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const data = await transactionsApi.list({
-          type: mode,
-          status: statusFilter || undefined,
-          keyword: appliedKeyword.trim() || undefined,
-          page,
-          size: 10,
-        });
-        if (active) setTxPage(data);
-      } catch (err) {
-        if (active) {
-          setError(extractErrorMessage(err, `Không thể tải danh sách phiếu ${isInbound ? 'nhập' : 'xuất'} kho`));
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    run();
+    loadTransactions(page);
     return () => {
-      active = false;
+      txReqIdRef.current += 1;
     };
   }, [mode, page, statusFilter, appliedKeyword]);
 
@@ -234,8 +219,11 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       const created = await transactionsApi.create(payload);
       setFeedback(`Đã tạo phiếu ${isInbound ? 'nhập' : 'xuất'} kho ${created.code} ở trạng thái PENDING (chờ duyệt).`);
       setCreateOpen(false);
-      setPage(0);
-      loadTransactions(0);
+      if (page === 0) {
+        loadTransactions(0);
+      } else {
+        setPage(0);
+      }
     } catch (err) {
       setFormError(extractErrorMessage(err, `Không thể tạo phiếu ${isInbound ? 'nhập' : 'xuất'} kho`));
     } finally {
@@ -244,12 +232,15 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   };
 
   const openDetail = async (id) => {
+    const reqId = ++detailReqIdRef.current;
     setError('');
     setDetailError('');
     try {
       const detail = await transactionsApi.detail(id);
+      if (reqId !== detailReqIdRef.current) return;
       setDetailTx(detail);
     } catch (err) {
+      if (reqId !== detailReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải chi tiết phiếu'));
     }
   };
@@ -268,7 +259,12 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       const updated = await transactionsApi.approve(tx.id);
       setFeedback(`Đã phê duyệt phiếu ${updated.code} và ghi nhận vào sổ lịch sử tồn kho.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
-      loadTransactions(page);
+      window.dispatchEvent(new Event('bwms:inventory-changed'));
+      if (statusFilter && txPage.content.length <= 1 && page > 0) {
+        setPage(page - 1);
+      } else {
+        loadTransactions(page);
+      }
       refreshBooks();
     } catch (err) {
       const msg = extractErrorMessage(err, 'Phê duyệt phiếu thất bại');
@@ -291,7 +287,11 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       const updated = await transactionsApi.cancel(tx.id);
       setFeedback(`Đã hủy phiếu ${updated.code}.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
-      loadTransactions(page);
+      if (statusFilter && txPage.content.length <= 1 && page > 0) {
+        setPage(page - 1);
+      } else {
+        loadTransactions(page);
+      }
     } catch (err) {
       const msg = extractErrorMessage(err, 'Hủy phiếu thất bại');
       if (detailTx?.id === tx.id) {
@@ -726,6 +726,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       <ModalDialog
         open={Boolean(detailTx)}
         onClose={() => {
+          detailReqIdRef.current += 1;
           setDetailTx(null);
           setDetailError('');
         }}

@@ -1,8 +1,10 @@
 package com.bookstore.warehouse.integration;
 
 import com.bookstore.warehouse.dto.request.LoginRequest;
+import com.bookstore.warehouse.entity.Role;
 import com.bookstore.warehouse.entity.User;
 import com.bookstore.warehouse.repository.UserRepository;
+import com.bookstore.warehouse.security.UserPrincipal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -11,7 +13,10 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.containers.MySQLContainer;
@@ -20,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -313,6 +319,92 @@ class SecurityMatrixIntegrationTest {
                     .andExpect(redirectedUrl("/admin/login?error"));
         } finally {
             staff.setActive(true);
+            userRepository.saveAndFlush(staff);
+        }
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void searchEndpointsEscapeSqlLikeWildcards() throws Exception {
+        mockMvc.perform(get("/api/v1/books").param("keyword", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/books").param("keyword", "_"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/users").param("keyword", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void createUserRejectsWhitespaceAndInvalidUsernameCharacters() throws Exception {
+        mockMvc.perform(post("/api/v1/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "username": "bad user!",
+                                  "password": "password123",
+                                  "fullName": "Bad Username",
+                                  "role": "ROLE_STAFF",
+                                  "active": true
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.username").isNotEmpty());
+    }
+
+    @Test
+    void passwordResetInvalidatesActiveSessionAndRoleChangeSyncsAuthoritiesImmediately() throws Exception {
+        // 1. Log in as staff through real MVC form login to populate session with UserPrincipal
+        MvcResult loginResult = mockMvc.perform(post("/admin/login")
+                        .with(csrf())
+                        .param("username", "staff")
+                        .param("password", "staff123"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        MockHttpSession session = (MockHttpSession) loginResult.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+
+        User staff = userRepository.findByUsername("staff").orElseThrow();
+        String originalHash = staff.getPasswordHash();
+        Role originalRole = staff.getRole();
+
+        try {
+            // 2. Role promotion/change in DB must sync authorities into live session on next request
+            staff.setRole(Role.ROLE_MANAGER);
+            userRepository.saveAndFlush(staff);
+
+            mockMvc.perform(get("/ajax/books/lookup").session(session).param("isbn", "9786041000018"))
+                    .andExpect(status().isOk());
+
+            SecurityContext updatedCtx = (SecurityContext) session.getAttribute(
+                    HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+            assertThat(updatedCtx).isNotNull();
+            assertThat(updatedCtx.getAuthentication().getPrincipal()).isInstanceOf(UserPrincipal.class);
+            assertThat(((UserPrincipal) updatedCtx.getAuthentication().getPrincipal()).getRole())
+                    .isEqualTo(Role.ROLE_MANAGER);
+
+            // 3. Admin password reset must immediately invalidate the existing MVC/AJAX session
+            staff.setPasswordHash("$2a$10$resetHashThatDoesNotMatchPreviousSessionHash00000000000000");
+            userRepository.saveAndFlush(staff);
+
+            mockMvc.perform(get("/ajax/books/lookup").session(session).param("isbn", "9786041000018"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false));
+
+            // Also verify direct MVC request with stale UserPrincipal redirects to /admin/login?error
+            User staleSnapshot = new User(staff.getUsername(), originalHash, staff.getFullName(), originalRole, true);
+            staleSnapshot.setId(staff.getId());
+            mockMvc.perform(get("/admin/quick-check").with(user(new UserPrincipal(staleSnapshot))))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/admin/login?error"));
+        } finally {
+            staff.setPasswordHash(originalHash);
+            staff.setRole(originalRole);
             userRepository.saveAndFlush(staff);
         }
     }

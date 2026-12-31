@@ -259,6 +259,16 @@ a {
   border-radius: 10px;
 }
 
+.pending-audit-item > div {
+  min-width: 0;
+}
+
+@media (max-width: 960px) {
+  .pending-audit-item .btn-group-nowrap {
+    flex-wrap: wrap;
+  }
+}
+
 /* ==================== APP SHELL ==================== */
 .app-shell {
   display: flex;

@@ -117,10 +117,16 @@ public class AdminWebController {
             Model model) {
         int safePage = Math.max(0, page);
         int safeSize = Math.min(Math.max(1, size), 100);
+        Sort sort = Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"));
         PageResponse<TransactionResponse> result = transactionService.searchTransactions(
                 type, status, keyword, null, null,
-                PageRequest.of(safePage, safeSize,
-                        Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))));
+                PageRequest.of(safePage, safeSize, sort));
+        if (result.totalPages() > 0 && safePage >= result.totalPages()) {
+            safePage = result.totalPages() - 1;
+            result = transactionService.searchTransactions(
+                    type, status, keyword, null, null,
+                    PageRequest.of(safePage, safeSize, sort));
+        }
         model.addAttribute("transactionsPage", result);
         model.addAttribute("selectedType", type);
         model.addAttribute("selectedStatus", status);

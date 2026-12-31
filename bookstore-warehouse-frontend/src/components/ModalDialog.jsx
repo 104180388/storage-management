@@ -29,6 +29,15 @@ export default function ModalDialog({
 
     if (open && !dialog.open) {
       dialog.showModal();
+      const body = dialog.querySelector('.modal-body');
+      if (body && !body.contains(document.activeElement)) {
+        const target = body.querySelector(
+          '[data-autofocus], input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled)'
+        );
+        if (target instanceof HTMLElement) {
+          target.focus({ preventScroll: true });
+        }
+      }
     } else if (!open && dialog.open) {
       dialog.close();
     }

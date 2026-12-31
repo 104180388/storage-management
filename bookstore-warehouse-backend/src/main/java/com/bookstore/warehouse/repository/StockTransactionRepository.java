@@ -32,8 +32,8 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
             WHERE (:type IS NULL OR t.type = :type)
               AND (:status IS NULL OR t.status = :status)
               AND (:keyword IS NULL OR :keyword = ''
-                   OR LOWER(t.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                   OR LOWER(COALESCE(t.note, '')) LIKE LOWER(CONCAT('%', :keyword, '%')))
+                   OR LOWER(t.code) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+                   OR LOWER(COALESCE(t.note, '')) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!')
               AND (:fromDate IS NULL OR t.createdAt >= :fromDate)
               AND (:toDate IS NULL OR t.createdAt <= :toDate)
             """)

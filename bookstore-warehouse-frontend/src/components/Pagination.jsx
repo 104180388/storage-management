@@ -1,5 +1,8 @@
 export default function Pagination({ page, totalPages, totalElements, onPageChange }) {
-  if (!totalPages || totalPages <= 1) {
+  const safeTotalPages = totalPages || 0;
+  const isOutOfBounds = page > 0 && (safeTotalPages <= 1 || page >= safeTotalPages);
+
+  if (safeTotalPages <= 1 && page <= 0) {
     return (
       <div className="pagination-bar">
         <span className="muted">Tổng cộng {totalElements || 0} bản ghi</span>
@@ -7,24 +10,34 @@ export default function Pagination({ page, totalPages, totalElements, onPageChan
     );
   }
 
+  const prevTargetPage = Math.min(page - 1, Math.max(0, (safeTotalPages || 1) - 1));
+
   return (
     <div className="pagination-bar">
       <span className="muted">
-        Trang <strong>{page + 1}</strong> / {totalPages} ({totalElements} bản ghi)
+        {isOutOfBounds ? (
+          <>
+            Trang <strong>{page + 1}</strong> (không còn dữ liệu • tổng {totalElements || 0} bản ghi)
+          </>
+        ) : (
+          <>
+            Trang <strong>{page + 1}</strong> / {safeTotalPages} ({totalElements || 0} bản ghi)
+          </>
+        )}
       </span>
       <div className="btn-group">
         <button
           type="button"
           className="btn btn-outline btn-sm"
           disabled={page <= 0}
-          onClick={() => onPageChange(page - 1)}
+          onClick={() => onPageChange(prevTargetPage)}
         >
           ← Trước
         </button>
         <button
           type="button"
           className="btn btn-outline btn-sm"
-          disabled={page + 1 >= totalPages}
+          disabled={page + 1 >= safeTotalPages}
           onClick={() => onPageChange(page + 1)}
         >
           Sau →

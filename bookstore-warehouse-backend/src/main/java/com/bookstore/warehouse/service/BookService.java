@@ -14,6 +14,7 @@ import com.bookstore.warehouse.repository.BookRepository;
 import com.bookstore.warehouse.repository.CategoryRepository;
 import com.bookstore.warehouse.repository.InventoryLogRepository;
 import com.bookstore.warehouse.repository.StockTransactionItemRepository;
+import com.bookstore.warehouse.util.SqlLikeUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -50,9 +51,9 @@ public class BookService {
             boolean lowStockOnly,
             Pageable pageable) {
         Page<Book> page = bookRepository.searchBooks(
-                trimToNull(keyword),
+                SqlLikeUtils.escape(keyword),
                 categoryId,
-                trimToNull(shelfZone),
+                SqlLikeUtils.escape(shelfZone),
                 lowStockOnly,
                 pageable);
         return PageResponse.from(page.map(BookResponse::from));
@@ -76,7 +77,7 @@ public class BookService {
     @Transactional(readOnly = true)
     public List<BookResponse> quickSearch(String keyword) {
         Pageable topTen = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "title"));
-        return bookRepository.searchBooks(trimToNull(keyword), null, null, false, topTen)
+        return bookRepository.searchBooks(SqlLikeUtils.escape(keyword), null, null, false, topTen)
                 .getContent()
                 .stream()
                 .map(BookResponse::from)

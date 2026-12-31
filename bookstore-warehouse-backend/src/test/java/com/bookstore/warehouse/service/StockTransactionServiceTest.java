@@ -304,6 +304,45 @@ class StockTransactionServiceTest {
     }
 
     @Test
+    void createAdjustment_whenVarianceNonZeroWithoutReason_throwsInvalidBusinessOperation() {
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+
+        CreateTransactionRequest request = new CreateTransactionRequest(
+                TransactionType.ADJUSTMENT,
+                null,
+                null,
+                "Khu A1",
+                "Kiểm kê thiếu lý do",
+                List.of(new TransactionItemRequest(10L, null, new BigDecimal("65000"), 3, "   "))
+        );
+
+        assertThatThrownBy(() -> service.createTransaction(request, "manager"))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("lý do chênh lệch");
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    void createOutbound_withSupplierAndNonReturnReason_throwsInvalidBusinessOperation() {
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+
+        CreateTransactionRequest request = new CreateTransactionRequest(
+                TransactionType.OUTBOUND,
+                1L,
+                OutboundReason.RETAIL_COUNTER,
+                null,
+                "Xuất quầy bán lẻ gắn nhầm NCC",
+                List.of(new TransactionItemRequest(10L, 1, new BigDecimal("65000"), null, null))
+        );
+
+        assertThatThrownBy(() -> service.createTransaction(request, "manager"))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("trả hàng lỗi về nhà cung cấp");
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
     void isbn13Validator_acceptsValidAndRejectsInvalidCheckDigits() {
         Isbn13Validator validator = new Isbn13Validator();
         assertThat(validator.isValid("9786041000018", null)).isTrue();
