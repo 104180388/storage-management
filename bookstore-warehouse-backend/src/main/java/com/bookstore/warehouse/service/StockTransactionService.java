@@ -72,7 +72,7 @@ public class StockTransactionService {
         Page<TransactionResponse> mapped = page.map(tx -> {
             Object[] summary = summaryMap.get(tx.getId());
             int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
-            int totalQty = summary != null ? ((Number) summary[2]).intValue() : 0;
+            long totalQty = summary != null ? ((Number) summary[2]).longValue() : 0L;
             BigDecimal totalAmount = summary != null && summary[3] != null
                     ? (summary[3] instanceof BigDecimal bd ? bd : new BigDecimal(summary[3].toString()))
                     : BigDecimal.ZERO;
@@ -151,9 +151,18 @@ public class StockTransactionService {
         tx.setCreatedBy(creator);
         tx.setNote(trimToNull(request.note()));
 
+        // Lock distinct books in ascending ID order to serialize against concurrent softDeleteBook
+        // and stay deadlock-free with approveTransaction.
+        List<Long> sortedBookIds = seenBookIds.stream().sorted().toList();
+        Map<Long, Book> lockedBooks = new HashMap<>(sortedBookIds.size());
+        for (Long bookId : sortedBookIds) {
+            Book lockedBook = bookRepository.findByIdForUpdate(bookId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đầu sách ID=" + bookId));
+            lockedBooks.put(bookId, lockedBook);
+        }
+
         for (TransactionItemRequest itemReq : request.items()) {
-            Book book = bookRepository.findByIdAndDeletedFalse(itemReq.bookId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đầu sách ID=" + itemReq.bookId()));
+            Book book = lockedBooks.get(itemReq.bookId());
 
             StockTransactionItem item = new StockTransactionItem();
             item.setBook(book);
@@ -226,7 +235,12 @@ public class StockTransactionService {
             switch (tx.getType()) {
                 case INBOUND -> {
                     changeAmount = item.getQuantity();
-                    qtyAfter = qtyBefore + changeAmount;
+                    try {
+                        qtyAfter = Math.addExact(qtyBefore, changeAmount);
+                    } catch (ArithmeticException ex) {
+                        throw new InvalidBusinessOperationException(
+                                "Số lượng tồn kho sau giao dịch vượt quá giới hạn cho phép");
+                    }
                     if (item.getUnitCost() != null && item.getUnitCost().compareTo(BigDecimal.ZERO) > 0 && changeAmount > 0) {
                         BigDecimal currentPrice = lockedBook.getUnitPrice() != null ? lockedBook.getUnitPrice() : BigDecimal.ZERO;
                         BigDecimal newUnitPrice;
@@ -253,8 +267,13 @@ public class StockTransactionService {
                                 requested);
                     }
                     changeAmount = -requested;
-                    qtyAfter = qtyBefore - requested;
-                    logNote = "Xuất kho (" + (tx.getOutboundReason() != null ? tx.getOutboundReason().name() : "OUTBOUND")
+                    try {
+                        qtyAfter = Math.addExact(qtyBefore, changeAmount);
+                    } catch (ArithmeticException ex) {
+                        throw new InvalidBusinessOperationException(
+                                "Số lượng tồn kho sau giao dịch vượt quá giới hạn cho phép");
+                    }
+                    logNote = "Xuất kho (" + formatOutboundReason(tx.getOutboundReason())
                             + ") phiếu " + tx.getCode();
                 }
                 case ADJUSTMENT -> {
@@ -269,8 +288,13 @@ public class StockTransactionService {
                     if (actualQty < 0) {
                         throw new InvalidBusinessOperationException("Số lượng thực tế kiểm kê không được âm");
                     }
-                    changeAmount = actualQty - qtyBefore;
-                    qtyAfter = actualQty;
+                    try {
+                        changeAmount = Math.subtractExact(actualQty, qtyBefore);
+                        qtyAfter = Math.addExact(qtyBefore, changeAmount);
+                    } catch (ArithmeticException ex) {
+                        throw new InvalidBusinessOperationException(
+                                "Số lượng tồn kho sau giao dịch vượt quá giới hạn cho phép");
+                    }
                     item.setSystemQuantity(qtyBefore);
                     item.setQuantity(changeAmount);
                     String reason = item.getVarianceReason() != null ? " - Lý do: " + item.getVarianceReason() : "";
@@ -331,6 +355,19 @@ public class StockTransactionService {
         String datePart = LocalDate.now(VN_ZONE).format(CODE_DATE_FMT);
         String randomSuffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         return prefix + "-" + datePart + "-" + randomSuffix;
+    }
+
+    private String formatOutboundReason(OutboundReason reason) {
+        if (reason == null) {
+            return "Xuất kho";
+        }
+        return switch (reason) {
+            case RETAIL_COUNTER -> "Xuất quầy bán lẻ";
+            case WHOLESALE_ORDER -> "Xuất bán sỉ";
+            case ONLINE_ORDER -> "Xuất đơn hàng online";
+            case RETURN_DEFECTIVE -> "Trả hàng lỗi về NCC";
+            case OTHER -> "Xuất hủy / thanh lý";
+        };
     }
 
     private String trimToNull(String value) {

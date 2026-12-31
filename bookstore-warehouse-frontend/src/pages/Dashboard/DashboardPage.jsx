@@ -205,6 +205,7 @@ export default function DashboardPage() {
                     <XAxis dataKey="date" tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                     <YAxis allowDecimals={false} tick={{ fill: 'var(--text-muted)', fontSize: 12 }} axisLine={false} tickLine={false} />
                     <Tooltip
+                      cursor={{ fill: 'var(--surface-hover)' }}
                       contentStyle={{
                         backgroundColor: 'var(--surface)',
                         borderColor: 'var(--border)',
@@ -212,8 +213,14 @@ export default function DashboardPage() {
                         color: 'var(--text)',
                         boxShadow: 'var(--shadow-md)',
                       }}
+                      itemStyle={{ color: 'var(--text)' }}
+                      labelStyle={{ color: 'var(--text)', fontWeight: 700 }}
                     />
-                    <Legend />
+                    <Legend
+                      formatter={(value) => (
+                        <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{value}</span>
+                      )}
+                    />
                     <Bar dataKey="inboundQty" name="Số lượng nhập" fill="#4f46e5" radius={[6, 6, 0, 0]} maxBarSize={32} />
                     <Bar dataKey="outboundQty" name="Số lượng xuất" fill="#f97316" radius={[6, 6, 0, 0]} maxBarSize={32} />
                   </BarChart>

@@ -429,13 +429,19 @@ input:user-invalid {
 
 /* Responsive accessible table (Modern Web Guidance) */
 .table-wrapper {
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
   max-inline-size: 100%;
-  max-block-size: min(540px, 75vh);
   container-type: inline-size;
   border: 1px solid var(--border);
   border-radius: 11px;
   background: var(--surface);
+}
+
+.modal-body .table-wrapper,
+.grid-2 .table-wrapper {
+  max-block-size: 460px;
+  overflow: auto;
 }
 
 .data-table {
@@ -607,6 +613,15 @@ input:user-invalid {
     margin: 0;
     padding: 0;
     max-width: 100%;
+    overflow: visible !important;
+  }
+  .print-table-wrap,
+  .table-wrapper {
+    overflow: visible !important;
+    max-block-size: none !important;
+  }
+  .data-table thead {
+    position: static;
   }
   .print-table {
     font-size: 0.74rem;

@@ -132,7 +132,7 @@ class StockTransactionServiceTest {
         // Test creation calculates variance = actual(3) - system(5) = -2
         java.util.concurrent.atomic.AtomicReference<StockTransaction> savedRef = new java.util.concurrent.atomic.AtomicReference<>();
         when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
-        when(bookRepository.findByIdAndDeletedFalse(10L)).thenReturn(Optional.of(book));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
         when(transactionRepository.save(any(StockTransaction.class))).thenAnswer(inv -> {
             StockTransaction saved = inv.getArgument(0);
             saved.setId(200L);
@@ -241,6 +241,66 @@ class StockTransactionServiceTest {
 
         assertThat(book.getStockQuantity()).isEqualTo(10);
         assertThat(book.getUnitPrice()).isEqualByComparingTo("75000.00");
+    }
+
+    @Test
+    void approveInbound_whenStockOverflowsInt_throwsInvalidBusinessOperation() {
+        book.setStockQuantity(Integer.MAX_VALUE - 2);
+        StockTransaction tx = new StockTransaction();
+        tx.setId(203L);
+        tx.setCode("IN-20261230-OVF");
+        tx.setType(TransactionType.INBOUND);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        StockTransactionItem item = new StockTransactionItem();
+        item.setId(4L);
+        item.setBook(book);
+        item.setQuantity(10);
+        item.setUnitCost(new BigDecimal("65000.00"));
+        tx.addItem(item);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(203L)).thenReturn(Optional.of(tx));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+
+        assertThatThrownBy(() -> service.approveTransaction(203L, "manager"))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("vượt quá giới hạn cho phép");
+
+        verify(bookRepository, never()).save(any());
+        verify(inventoryLogRepository, never()).save(any());
+    }
+
+    @Test
+    void approveOutbound_writesVietnameseReasonInInventoryLogNote() {
+        StockTransaction tx = new StockTransaction();
+        tx.setId(204L);
+        tx.setCode("OUT-20261230-VN1");
+        tx.setType(TransactionType.OUTBOUND);
+        tx.setOutboundReason(OutboundReason.ONLINE_ORDER);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        StockTransactionItem item = new StockTransactionItem();
+        item.setId(5L);
+        item.setBook(book);
+        item.setQuantity(2);
+        item.setUnitCost(book.getUnitPrice());
+        tx.addItem(item);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(204L)).thenReturn(Optional.of(tx));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
+        when(bookRepository.save(any(Book.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findDetailById(204L)).thenReturn(Optional.of(tx));
+
+        service.approveTransaction(204L, "manager");
+
+        ArgumentCaptor<InventoryLog> logCaptor = ArgumentCaptor.forClass(InventoryLog.class);
+        verify(inventoryLogRepository).save(logCaptor.capture());
+        assertThat(logCaptor.getValue().getNote()).contains("Xuất đơn hàng online");
+        assertThat(logCaptor.getValue().getNote()).doesNotContain("ONLINE_ORDER");
     }
 
     @Test

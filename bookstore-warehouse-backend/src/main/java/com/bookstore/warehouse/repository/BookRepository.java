@@ -27,6 +27,10 @@ public interface BookRepository extends JpaRepository<Book, Long> {
     @EntityGraph(attributePaths = "category")
     Optional<Book> findByIsbn13AndDeletedFalse(String isbn13);
 
+    Optional<Book> findByIsbn13(String isbn13);
+
+    Optional<Book> findBySku(String sku);
+
     boolean existsByIsbn13(String isbn13);
 
     boolean existsBySku(String sku);

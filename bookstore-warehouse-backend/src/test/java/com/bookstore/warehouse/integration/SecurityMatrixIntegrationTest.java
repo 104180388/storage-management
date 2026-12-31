@@ -1,6 +1,8 @@
 package com.bookstore.warehouse.integration;
 
 import com.bookstore.warehouse.dto.request.LoginRequest;
+import com.bookstore.warehouse.entity.User;
+import com.bookstore.warehouse.repository.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,9 @@ class SecurityMatrixIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @Test
     void apiWithoutJwtToken_returns401Json() throws Exception {
@@ -253,5 +258,62 @@ class SecurityMatrixIntegrationTest {
         mockMvc.perform(delete("/api/v1/books/1"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("đang còn tồn kho")));
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void globalExceptionHandlerHandles404_405_415_faviconAndSanitizesTypeMismatch() throws Exception {
+        mockMvc.perform(get("/api/v1/non-existent-endpoint"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(delete("/api/v1/auth/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(post("/api/v1/books")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("not-json"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/transactions").param("type", "INVALID_TYPE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("type")))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("com.bookstore.warehouse"))));
+
+        mockMvc.perform(get("/favicon.ico"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/admin/non-existent-page"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML));
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = "STAFF")
+    void deactivatedUserIsImmediatelyBlockedOnMvcAndAjaxSessions() throws Exception {
+        User staff = userRepository.findByUsername("staff").orElseThrow();
+        staff.setActive(false);
+        userRepository.saveAndFlush(staff);
+        try {
+            mockMvc.perform(get("/ajax/books/lookup").param("isbn", "9786041000018"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.success").value(false))
+                    .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("vô hiệu hóa")));
+
+            mockMvc.perform(get("/admin/quick-check"))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(redirectedUrl("/admin/login?error"));
+        } finally {
+            staff.setActive(true);
+            userRepository.saveAndFlush(staff);
+        }
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ClipboardCheck, Eye, Filter, Printer, XCircle } from 'lucide-react';
 import { booksApi, transactionsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
@@ -26,6 +26,8 @@ export default function AuditPage() {
   const { isManagerOrAdmin } = useAuth();
 
   const [shelfZone, setShelfZone] = useState('');
+  const [appliedShelfZone, setAppliedShelfZone] = useState('');
+  const [totalZoneBooks, setTotalZoneBooks] = useState(0);
   const [auditRows, setAuditRows] = useState([]);
   const [auditNote, setAuditNote] = useState('');
   const [loadingBooks, setLoadingBooks] = useState(false);
@@ -43,17 +45,25 @@ export default function AuditPage() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
+  const zoneReqIdRef = useRef(0);
+  const historyReqIdRef = useRef(0);
+
   const loadBooksForZone = async (zone = shelfZone) => {
+    const reqId = ++zoneReqIdRef.current;
+    const trimmedZone = String(zone ?? '').trim();
     setLoadingBooks(true);
     setError('');
     try {
       const res = await booksApi.list({
-        shelfZone: zone.trim() || undefined,
+        shelfZone: trimmedZone || undefined,
         page: 0,
         size: 100,
         sortBy: 'shelfLocation',
         sortDir: 'asc',
       });
+      if (reqId !== zoneReqIdRef.current) return;
+      setAppliedShelfZone(trimmedZone);
+      setTotalZoneBooks(Number(res.totalElements || 0));
       setAuditRows(
         (res.content || []).map((book) => ({
           book,
@@ -63,9 +73,12 @@ export default function AuditPage() {
         }))
       );
     } catch (err) {
+      if (reqId !== zoneReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải danh sách sách để kiểm kê'));
     } finally {
-      setLoadingBooks(false);
+      if (reqId === zoneReqIdRef.current) {
+        setLoadingBooks(false);
+      }
     }
   };
 
@@ -79,14 +92,19 @@ export default function AuditPage() {
   };
 
   const loadAuditHistory = async (targetPage = historyPageNum) => {
+    const reqId = ++historyReqIdRef.current;
     setLoadingHistory(true);
     try {
       const res = await transactionsApi.list({ type: 'ADJUSTMENT', page: targetPage, size: 10 });
+      if (reqId !== historyReqIdRef.current) return;
       setHistoryPage(res);
     } catch (err) {
+      if (reqId !== historyReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải lịch sử phiên kiểm kê'));
     } finally {
-      setLoadingHistory(false);
+      if (reqId === historyReqIdRef.current) {
+        setLoadingHistory(false);
+      }
     }
   };
 
@@ -137,7 +155,7 @@ export default function AuditPage() {
     try {
       const created = await transactionsApi.create({
         type: 'ADJUSTMENT',
-        auditScope: shelfZone.trim() ? `Khu vực kệ ${shelfZone.trim().toUpperCase()}` : 'Toàn kho',
+        auditScope: appliedShelfZone ? `Khu vực kệ ${appliedShelfZone.toUpperCase()}` : 'Toàn kho',
         note: auditNote.trim() || 'Phiên kiểm kê định kỳ kho nhà sách',
         items: chosen.map((row) => ({
           bookId: row.book.id,
@@ -151,7 +169,7 @@ export default function AuditPage() {
       setHistoryPageNum(0);
       loadPendingAudits();
       loadAuditHistory(0);
-      loadBooksForZone(shelfZone);
+      loadBooksForZone(appliedShelfZone);
     } catch (err) {
       setError(extractErrorMessage(err, 'Không thể tạo phiếu kiểm kê'));
     } finally {
@@ -181,7 +199,7 @@ export default function AuditPage() {
       if (detailTx?.id === tx.id) setDetailTx(updated);
       loadPendingAudits();
       loadAuditHistory(historyPageNum);
-      loadBooksForZone(shelfZone);
+      loadBooksForZone(appliedShelfZone);
     } catch (err) {
       const msg = extractErrorMessage(err, 'Không thể duyệt biên bản kiểm kê');
       if (detailTx?.id === tx.id) {
@@ -269,6 +287,12 @@ export default function AuditPage() {
         </div>
 
         <form onSubmit={handleSubmitAudit}>
+          {totalZoneBooks > auditRows.length && (
+            <div className="alert alert-info" role="status">
+              Đang hiển thị <strong>{auditRows.length}</strong> / <strong>{totalZoneBooks}</strong> đầu sách
+              {appliedShelfZone ? ` trong khu vực kệ ${appliedShelfZone.toUpperCase()}` : ''} — hãy lọc theo khu vực kệ cụ thể để kiểm kê đầy đủ.
+            </div>
+          )}
           <div tabIndex={0} role="region" aria-label="Bảng nhập số liệu kiểm kê thực tế" className="table-wrapper">
             <table className="data-table data-table-compact">
               <thead>
@@ -484,11 +508,11 @@ export default function AuditPage() {
                 <th scope="col">Mã biên bản</th>
                 <th scope="col">Phạm vi</th>
                 <th scope="col">Trạng thái</th>
-                <th scope="col">Nhân sự</th>
+                <th scope="col">Người lập</th>
+                <th scope="col">Người duyệt</th>
                 <th scope="col" className="text-right">Số mã</th>
                 <th scope="col">Ghi chú</th>
                 <th scope="col">Thời gian</th>
-                <th scope="col" className="text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -508,46 +532,25 @@ export default function AuditPage() {
                 historyPage.content.map((tx) => (
                   <tr key={tx.id}>
                     <td className="mono nowrap">
-                      <strong>{tx.code}</strong>
+                      <button
+                        type="button"
+                        className="btn-link-code mono"
+                        title="Xem chi tiết & in biên bản"
+                        onClick={() => openDetail(tx.id)}
+                      >
+                        {tx.code}
+                      </button>
                     </td>
                     <td className="nowrap">{tx.auditScope || 'Toàn kho'}</td>
                     <td className="nowrap">
                       <StatusBadge status={tx.status} />
                     </td>
-                    <td className="nowrap">
-                      <div>{tx.createdByName || '—'}</div>
-                      {tx.approvedByName && (
-                        <div className="muted" style={{ fontSize: '0.76rem' }}>
-                          {tx.status === 'CANCELLED' ? 'Hủy: ' : 'Duyệt: '}
-                          {tx.approvedByName}
-                        </div>
-                      )}
-                    </td>
+                    <td className="nowrap">{tx.createdByName || '—'}</td>
+                    <td className="nowrap">{tx.approvedByName || '—'}</td>
                     <td className="text-right nowrap">{tx.totalItems}</td>
                     <td className="muted">{tx.note || '—'}</td>
                     <td className="muted nowrap" style={{ fontSize: '0.8rem' }}>
                       {formatDateTime(tx.createdAt)}
-                    </td>
-                    <td className="text-right nowrap">
-                      <div className="btn-group-nowrap">
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm"
-                          onClick={() => openDetail(tx.id)}
-                        >
-                          <Eye size={14} aria-hidden="true" />
-                          Chi tiết
-                        </button>
-                        <a
-                          href={`${MVC_BASE_URL}/admin/transactions/${tx.id}/print`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="btn btn-outline btn-sm"
-                          aria-label={`In biên bản ${tx.code}`}
-                        >
-                          <Printer size={14} aria-hidden="true" />
-                        </a>
-                      </div>
                     </td>
                   </tr>
                 ))

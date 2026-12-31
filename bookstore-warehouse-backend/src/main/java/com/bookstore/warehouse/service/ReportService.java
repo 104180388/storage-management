@@ -152,7 +152,7 @@ public class ReportService {
                 .map(tx -> {
                     Object[] summary = summaryMap.get(tx.getId());
                     int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
-                    int totalQty = summary != null ? ((Number) summary[2]).intValue() : 0;
+                    long totalQty = summary != null ? ((Number) summary[2]).longValue() : 0L;
                     BigDecimal totalAmount = summary != null ? toBigDecimal(summary[3]) : BigDecimal.ZERO;
                     return new TransactionResponse(
                             tx.getId(),

@@ -24,7 +24,7 @@ public record TransactionResponse(
         String approvedByName,
         String note,
         int totalItems,
-        int totalQuantity,
+        long totalQuantity,
         BigDecimal totalAmount,
         Instant createdAt,
         Instant completedAt,
@@ -35,9 +35,9 @@ public record TransactionResponse(
                 ? tx.getItems().stream().map(TransactionItemResponse::from).toList()
                 : List.of();
         int count = includeItems ? itemResponses.size() : 0;
-        int qty = includeItems
-                ? itemResponses.stream().mapToInt(i -> Math.abs(i.quantity())).sum()
-                : 0;
+        long qty = includeItems
+                ? itemResponses.stream().mapToLong(i -> Math.abs((long) i.quantity())).sum()
+                : 0L;
         BigDecimal amount = includeItems
                 ? itemResponses.stream().map(TransactionItemResponse::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add)
                 : BigDecimal.ZERO;

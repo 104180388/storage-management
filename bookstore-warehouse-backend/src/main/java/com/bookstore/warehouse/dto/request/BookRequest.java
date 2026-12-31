@@ -31,10 +31,12 @@ public record BookRequest(
         String shelfLocation,
 
         @Min(value = 0, message = "Tồn kho ban đầu phải lớn hơn hoặc bằng 0")
+        @Max(value = 1_000_000, message = "Số lượng tồn tối đa là 1.000.000")
         Integer stockQuantity,
 
         @NotNull(message = "Ngưỡng cảnh báo tối thiểu không được để trống")
         @Min(value = 0, message = "Ngưỡng cảnh báo tối thiểu phải >= 0")
+        @Max(value = 1_000_000, message = "Số lượng tồn tối đa là 1.000.000")
         Integer minStockLevel,
 
         @NotNull(message = "Giá vốn đơn vị không được để trống")

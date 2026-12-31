@@ -88,12 +88,22 @@ public class BookService {
         String normalizedIsbn = normalizeIsbn(request.isbn13());
         String normalizedSku = request.sku().trim().toUpperCase();
 
-        if (bookRepository.existsByIsbn13(normalizedIsbn)) {
+        bookRepository.findByIsbn13(normalizedIsbn).ifPresent(existing -> {
+            if (existing.isDeleted()) {
+                throw new DuplicateResourceException(
+                        "Mã ISBN-13 (" + normalizedIsbn + ") đã từng thuộc về một đầu sách đã xóa "
+                                + "(được lưu trữ để bảo toàn lịch sử thẻ kho). Vui lòng dùng mã khác hoặc liên hệ Quản trị viên.");
+            }
             throw new DuplicateResourceException("Mã ISBN-13 đã tồn tại trong hệ thống: " + normalizedIsbn);
-        }
-        if (bookRepository.existsBySku(normalizedSku)) {
+        });
+        bookRepository.findBySku(normalizedSku).ifPresent(existing -> {
+            if (existing.isDeleted()) {
+                throw new DuplicateResourceException(
+                        "Mã SKU (" + normalizedSku + ") đã từng thuộc về một đầu sách đã xóa "
+                                + "(được lưu trữ để bảo toàn lịch sử thẻ kho). Vui lòng dùng mã khác hoặc liên hệ Quản trị viên.");
+            }
             throw new DuplicateResourceException("Mã SKU đã tồn tại trong hệ thống: " + normalizedSku);
-        }
+        });
 
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thể loại ID=" + request.categoryId()));
@@ -121,12 +131,26 @@ public class BookService {
         String normalizedIsbn = normalizeIsbn(request.isbn13());
         String normalizedSku = request.sku().trim().toUpperCase();
 
-        if (bookRepository.existsByIsbn13AndIdNot(normalizedIsbn, id)) {
-            throw new DuplicateResourceException("Mã ISBN-13 đã tồn tại: " + normalizedIsbn);
-        }
-        if (bookRepository.existsBySkuAndIdNot(normalizedSku, id)) {
-            throw new DuplicateResourceException("Mã SKU đã tồn tại: " + normalizedSku);
-        }
+        bookRepository.findByIsbn13(normalizedIsbn)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    if (existing.isDeleted()) {
+                        throw new DuplicateResourceException(
+                                "Mã ISBN-13 (" + normalizedIsbn + ") đã từng thuộc về một đầu sách đã xóa "
+                                        + "(được lưu trữ để bảo toàn lịch sử thẻ kho). Vui lòng dùng mã khác hoặc liên hệ Quản trị viên.");
+                    }
+                    throw new DuplicateResourceException("Mã ISBN-13 đã tồn tại: " + normalizedIsbn);
+                });
+        bookRepository.findBySku(normalizedSku)
+                .filter(existing -> !existing.getId().equals(id))
+                .ifPresent(existing -> {
+                    if (existing.isDeleted()) {
+                        throw new DuplicateResourceException(
+                                "Mã SKU (" + normalizedSku + ") đã từng thuộc về một đầu sách đã xóa "
+                                        + "(được lưu trữ để bảo toàn lịch sử thẻ kho). Vui lòng dùng mã khác hoặc liên hệ Quản trị viên.");
+                    }
+                    throw new DuplicateResourceException("Mã SKU đã tồn tại: " + normalizedSku);
+                });
 
         Category category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thể loại ID=" + request.categoryId()));
@@ -153,7 +177,7 @@ public class BookService {
 
     @Transactional
     public void softDeleteBook(Long id) {
-        Book book = bookRepository.findByIdAndDeletedFalse(id)
+        Book book = bookRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đầu sách ID=" + id));
         if (book.getStockQuantity() > 0) {
             throw new InvalidBusinessOperationException(

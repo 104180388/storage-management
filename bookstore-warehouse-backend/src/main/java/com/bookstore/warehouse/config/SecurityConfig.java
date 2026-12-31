@@ -1,6 +1,7 @@
 package com.bookstore.warehouse.config;
 
 import com.bookstore.warehouse.dto.response.ApiResponse;
+import com.bookstore.warehouse.security.ActiveSessionUserFilter;
 import com.bookstore.warehouse.security.JwtAuthenticationFilter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,6 +22,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -35,14 +37,17 @@ import java.nio.charset.StandardCharsets;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final ActiveSessionUserFilter activeSessionUserFilter;
     private final CorsConfigurationSource corsConfigurationSource;
     private final ObjectMapper objectMapper;
 
     public SecurityConfig(
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            ActiveSessionUserFilter activeSessionUserFilter,
             CorsConfigurationSource corsConfigurationSource,
             ObjectMapper objectMapper) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.activeSessionUserFilter = activeSessionUserFilter;
         this.corsConfigurationSource = corsConfigurationSource;
         this.objectMapper = objectMapper;
     }
@@ -50,6 +55,14 @@ public class SecurityConfig {
     @Bean
     public org.springframework.boot.web.servlet.FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(
             JwtAuthenticationFilter filter) {
+        var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public org.springframework.boot.web.servlet.FilterRegistrationBean<ActiveSessionUserFilter> activeSessionUserFilterRegistration(
+            ActiveSessionUserFilter filter) {
         var registration = new org.springframework.boot.web.servlet.FilterRegistrationBean<>(filter);
         registration.setEnabled(false);
         return registration;
@@ -105,7 +118,7 @@ public class SecurityConfig {
                 .formLogin(form -> form
                         .loginPage("/admin/login")
                         .loginProcessingUrl("/admin/login")
-                        .defaultSuccessUrl("/admin/quick-check", true)
+                        .defaultSuccessUrl("/admin/quick-check", false)
                         .failureUrl("/admin/login?error=true")
                         .permitAll())
                 .logout(logout -> logout
@@ -119,7 +132,8 @@ public class SecurityConfig {
                         .defaultAuthenticationEntryPointFor(
                                 new LoginUrlAuthenticationEntryPoint("/admin/login"),
                                 PathPatternRequestMatcher.withDefaults().matcher("/**"))
-                        .defaultAccessDeniedHandlerFor(jsonAccessDeniedHandler(), ajaxMatcher));
+                        .defaultAccessDeniedHandlerFor(jsonAccessDeniedHandler(), ajaxMatcher))
+                .addFilterAfter(activeSessionUserFilter, AnonymousAuthenticationFilter.class);
         return http.build();
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Edit2, History, MapPin, Plus, Search, Sparkles, Trash2 } from 'lucide-react';
 import { booksApi, categoriesApi } from '../../api/endpoints';
@@ -65,10 +65,15 @@ export default function BooksPage() {
   const [stockCardLogs, setStockCardLogs] = useState({ content: [], page: 0, totalPages: 0, totalElements: 0 });
   const [logsLoading, setLogsLoading] = useState(false);
 
+  const prevUrlKeywordRef = useRef(searchParams.get('keyword') || '');
+  const booksReqIdRef = useRef(0);
+  const logsReqIdRef = useRef(0);
+
   const loadBooks = async (
     targetPage = page,
     overrides = {}
   ) => {
+    const reqId = ++booksReqIdRef.current;
     setLoading(true);
     setError('');
     try {
@@ -84,11 +89,15 @@ export default function BooksPage() {
         page: targetPage,
         size: 10,
       });
+      if (reqId !== booksReqIdRef.current) return;
       setBooksPage(data);
     } catch (err) {
+      if (reqId !== booksReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải danh sách sách'));
     } finally {
-      setLoading(false);
+      if (reqId === booksReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -99,10 +108,18 @@ export default function BooksPage() {
   useEffect(() => {
     const paramKw = searchParams.get('keyword') || '';
     const paramLow = searchParams.get('lowStockOnly') === 'true';
-    setKeyword(paramKw);
-    setAppliedKeyword(paramKw);
-    setLowStockOnly(paramLow);
-    setPage(0);
+    if (paramKw !== prevUrlKeywordRef.current) {
+      prevUrlKeywordRef.current = paramKw;
+      setKeyword(paramKw);
+      setAppliedKeyword(paramKw);
+      setPage(0);
+    }
+    setLowStockOnly((prev) => {
+      if (prev !== paramLow) {
+        setPage(0);
+      }
+      return paramLow;
+    });
   }, [searchParams]);
 
   useEffect(() => {
@@ -118,12 +135,16 @@ export default function BooksPage() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    setAppliedKeyword(keyword);
-    setAppliedShelfZone(shelfZone);
+    const trimmed = keyword.trim();
+    const trimmedZone = shelfZone.trim();
+    setKeyword(trimmed);
+    setAppliedKeyword(trimmed);
+    setAppliedShelfZone(trimmedZone);
     setPage(0);
-    syncUrlParams(keyword, lowStockOnly);
-    if (keyword === appliedKeyword && shelfZone === appliedShelfZone && page === 0) {
-      loadBooks(0, { keyword, shelfZone });
+    prevUrlKeywordRef.current = trimmed;
+    syncUrlParams(trimmed, lowStockOnly);
+    if (trimmed === appliedKeyword && trimmedZone === appliedShelfZone && page === 0) {
+      loadBooks(0, { keyword: trimmed, shelfZone: trimmedZone });
     }
   };
 
@@ -241,16 +262,21 @@ export default function BooksPage() {
   };
 
   const openStockCard = async (book, logPage = 0) => {
+    const reqId = ++logsReqIdRef.current;
     setStockCardBook(book);
     setLogsLoading(true);
     try {
       const logs = await booksApi.logs(book.id, { page: logPage, size: 15 });
+      if (reqId !== logsReqIdRef.current) return;
       setStockCardLogs(logs);
     } catch (err) {
+      if (reqId !== logsReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải thẻ kho'));
       setStockCardBook(null);
     } finally {
-      setLogsLoading(false);
+      if (reqId === logsReqIdRef.current) {
+        setLogsLoading(false);
+      }
     }
   };
 
@@ -686,7 +712,7 @@ export default function BooksPage() {
                 id="f-price"
                 type="number"
                 min="0"
-                step="1"
+                step="0.01"
                 value={formData.unitPrice}
                 onChange={(e) => setFormData({ ...formData, unitPrice: e.target.value })}
                 required
@@ -768,7 +794,10 @@ export default function BooksPage() {
       {/* Stock Card (Thẻ kho) Dialog */}
       <ModalDialog
         open={Boolean(stockCardBook)}
-        onClose={() => setStockCardBook(null)}
+        onClose={() => {
+          logsReqIdRef.current += 1;
+          setStockCardBook(null);
+        }}
         title={stockCardBook ? `Thẻ kho (Stock Card) — ${stockCardBook.title}` : 'Thẻ kho'}
         size="lg"
       >
@@ -778,7 +807,17 @@ export default function BooksPage() {
               <span className="badge badge-neutral mono">ISBN: {stockCardBook.isbn13}</span>
               <span className="badge badge-neutral mono">SKU: {stockCardBook.sku}</span>
               <span className="badge badge-info mono">Kệ: {stockCardBook.shelfLocation}</span>
-              <span className="badge badge-success">Tồn hiện tại: {stockCardBook.stockQuantity} cuốn</span>
+              <span
+                className={`badge ${
+                  stockCardBook.stockQuantity <= 0
+                    ? 'badge-danger'
+                    : stockCardBook.stockQuantity <= stockCardBook.minStockLevel
+                    ? 'badge-warning'
+                    : 'badge-success'
+                }`}
+              >
+                Tồn hiện tại: {stockCardBook.stockQuantity} cuốn
+              </span>
             </div>
 
             <div tabIndex={0} role="region" aria-label="Lịch sử biến động thẻ kho" className="table-wrapper">

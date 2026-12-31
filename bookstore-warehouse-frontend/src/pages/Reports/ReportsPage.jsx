@@ -288,12 +288,15 @@ export default function ReportsPage() {
                   />
                   <Tooltip
                     formatter={(val) => formatCurrency(val)}
+                    cursor={{ fill: 'var(--surface-hover)' }}
                     contentStyle={{
                       backgroundColor: 'var(--surface)',
                       borderColor: 'var(--border)',
                       borderRadius: '10px',
                       color: 'var(--text)',
                     }}
+                    itemStyle={{ color: 'var(--text)' }}
+                    labelStyle={{ color: 'var(--text)', fontWeight: 700 }}
                   />
                   <Bar dataKey="totalValue" name="Giá trị tồn (VNĐ)" fill="#4f46e5" radius={[6, 6, 0, 0]} />
                 </BarChart>

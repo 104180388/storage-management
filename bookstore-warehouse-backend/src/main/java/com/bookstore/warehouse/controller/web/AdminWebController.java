@@ -135,7 +135,7 @@ public class AdminWebController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
     public String printTransaction(@PathVariable Long id, Model model) {
         TransactionResponse tx = transactionService.getTransactionDetail(id);
-        int netQuantity = tx.items().stream().mapToInt(TransactionItemResponse::quantity).sum();
+        long netQuantity = tx.items().stream().mapToLong(TransactionItemResponse::quantity).sum();
         model.addAttribute("tx", tx);
         model.addAttribute("netQuantity", netQuantity);
         return "admin/transaction-print";

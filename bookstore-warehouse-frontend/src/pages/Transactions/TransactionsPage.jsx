@@ -672,7 +672,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                       id={`row-cost-${idx}`}
                       type="number"
                       min="0"
-                      step="1"
+                      step="0.01"
                       value={row.unitCost}
                       onChange={(e) =>
                         setItems((prev) =>

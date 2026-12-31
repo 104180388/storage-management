@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Edit2, Plus, ShieldCheck, ShieldOff } from 'lucide-react';
 import { usersApi } from '../../api/endpoints';
 import { extractErrorMessage } from '../../api/client';
@@ -29,16 +29,23 @@ export default function UsersPage() {
     newPassword: '',
   });
 
+  const usersReqIdRef = useRef(0);
+
   const loadUsers = async (targetPage = page) => {
+    const reqId = ++usersReqIdRef.current;
     setLoading(true);
     setError('');
     try {
       const data = await usersApi.list({ page: targetPage, size: 15 });
+      if (reqId !== usersReqIdRef.current) return;
       setUsersPage(data);
     } catch (err) {
+      if (reqId !== usersReqIdRef.current) return;
       setError(extractErrorMessage(err, 'Không thể tải danh sách tài khoản'));
     } finally {
-      setLoading(false);
+      if (reqId === usersReqIdRef.current) {
+        setLoading(false);
+      }
     }
   };
 

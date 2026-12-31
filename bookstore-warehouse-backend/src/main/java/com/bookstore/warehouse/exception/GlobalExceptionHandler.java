@@ -1,38 +1,52 @@
 package com.bookstore.warehouse.exception;
 
 import com.bookstore.warehouse.dto.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-@RestControllerAdvice(annotations = RestController.class)
+@ControllerAdvice
+@Order(Ordered.LOWEST_PRECEDENCE)
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    private final String frontendUrl;
+
+    public GlobalExceptionHandler(
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+        this.frontendUrl = frontendUrl;
+    }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex) {
@@ -60,29 +74,75 @@ public class GlobalExceptionHandler {
             MissingServletRequestParameterException.class
     })
     public ResponseEntity<ApiResponse<Void>> handleBadRequest(Exception ex) {
-        String message = ex instanceof HttpMessageNotReadableException
-                ? "Định dạng dữ liệu JSON không hợp lệ"
-                : ex.getMessage();
+        String message;
+        if (ex instanceof HttpMessageNotReadableException) {
+            message = "Định dạng dữ liệu JSON không hợp lệ";
+        } else if (ex instanceof MethodArgumentTypeMismatchException mismatch) {
+            String paramName = mismatch.getName();
+            message = StringUtils.hasText(paramName)
+                    ? "Giá trị tham số '" + paramName + "' không hợp lệ"
+                    : "Tham số truy vấn không hợp lệ";
+        } else if (ex instanceof MissingServletRequestParameterException missing) {
+            String paramName = missing.getParameterName();
+            message = StringUtils.hasText(paramName)
+                    ? "Thiếu tham số bắt buộc '" + paramName + "'"
+                    : "Thiếu tham số bắt buộc";
+        } else {
+            message = StringUtils.hasText(ex.getMessage()) ? ex.getMessage() : "Yêu cầu không hợp lệ";
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(message));
     }
 
-    @ExceptionHandler({ResourceNotFoundException.class, NoResourceFoundException.class})
-    public ResponseEntity<ApiResponse<Void>> handleNotFound(Exception ex) {
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleResourceNotFound(ResourceNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.error(ex.getMessage()));
     }
 
+    @ExceptionHandler(NoResourceFoundException.class)
+    public Object handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
+        String uri = resolvePath(request);
+        if ("/favicon.ico".equals(uri)) {
+            return ResponseEntity.notFound().build();
+        }
+        if (isApiOrAjaxPath(uri)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(ApiResponse.error("Không tìm thấy tài nguyên yêu cầu"));
+        }
+        return htmlErrorView(
+                HttpStatus.NOT_FOUND,
+                "Không tìm thấy trang yêu cầu",
+                "Đường dẫn bạn truy cập không tồn tại hoặc đã bị di chuyển.");
+    }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex) {
-        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
-                .body(ApiResponse.error("Phương thức HTTP không được hỗ trợ cho endpoint này"));
+    public Object handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
+        String uri = resolvePath(request);
+        if (isApiOrAjaxPath(uri)) {
+            return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(ApiResponse.error("Phương thức HTTP không được hỗ trợ cho endpoint này"));
+        }
+        return htmlErrorView(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "Phương thức HTTP không được hỗ trợ",
+                "Yêu cầu sử dụng phương thức HTTP không hợp lệ cho trang này.");
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<ApiResponse<Void>> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
-        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
-                .body(ApiResponse.error("Định dạng Content-Type không được hỗ trợ"));
+    public Object handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        String uri = resolvePath(request);
+        if (isApiOrAjaxPath(uri)) {
+            return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(ApiResponse.error("Định dạng Content-Type không được hỗ trợ"));
+        }
+        return htmlErrorView(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "Định dạng nội dung không được hỗ trợ",
+                "Yêu cầu gửi lên có định dạng Content-Type không hợp lệ.");
     }
 
     @ExceptionHandler(InsufficientStockException.class)
@@ -140,5 +200,29 @@ public class GlobalExceptionHandler {
         log.error("Unhandled API exception", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ApiResponse.error("Đã xảy ra lỗi hệ thống nội bộ. Vui lòng thử lại sau."));
+    }
+
+    private String resolvePath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (StringUtils.hasText(contextPath) && uri.startsWith(contextPath)) {
+            return uri.substring(contextPath.length());
+        }
+        return uri;
+    }
+
+    private boolean isApiOrAjaxPath(String uri) {
+        return uri.startsWith("/api/") || uri.equals("/api")
+                || uri.startsWith("/ajax/") || uri.equals("/ajax");
+    }
+
+    private ModelAndView htmlErrorView(HttpStatus status, String title, String message) {
+        ModelAndView mav = new ModelAndView("admin/error");
+        mav.setStatus(status);
+        mav.addObject("statusCode", status.value());
+        mav.addObject("errorTitle", title);
+        mav.addObject("errorMessage", message);
+        mav.addObject("frontendUrl", frontendUrl);
+        return mav;
     }
 }

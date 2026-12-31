@@ -63,10 +63,20 @@ apiClient.interceptors.response.use(
       originalRequest?.url?.includes('/auth/logout');
 
     if (status === 401 && !originalRequest?._retry && !isAuthPath) {
+      const sentAuthHeader =
+        originalRequest.headers?.get?.('Authorization') ?? originalRequest.headers?.Authorization;
       const stored = getStoredAuth();
+
+      // If another parallel call or tab already rotated the token, retry immediately with the fresh accessToken.
+      if (sentAuthHeader && stored?.accessToken && sentAuthHeader !== `Bearer ${stored.accessToken}`) {
+        originalRequest._retry = true;
+        originalRequest.headers.Authorization = `Bearer ${stored.accessToken}`;
+        return apiClient(originalRequest);
+      }
+
       if (!stored?.refreshToken) {
         setStoredAuth(null);
-        window.dispatchEvent(new Event('bwms:unauthorized'));
+        window.dispatchEvent(new Event('bwms:auth-expired'));
         return Promise.reject(error);
       }
 
@@ -81,27 +91,48 @@ apiClient.interceptors.response.use(
         });
       }
 
+      const usedRefreshToken = stored.refreshToken;
       isRefreshing = true;
 
       try {
         const res = await axios.post(
           `${API_BASE_URL}/auth/refresh`,
-          { refreshToken: stored.refreshToken },
+          { refreshToken: usedRefreshToken },
           { timeout: 15000 }
         );
         const newAuth = res.data?.data;
         if (!newAuth?.accessToken) {
           throw new Error('Refresh response missing token');
         }
+
+        // Guard against logout or re-login while the refresh request was in-flight.
+        if (getStoredAuth()?.refreshToken !== usedRefreshToken) {
+          const aborted = new Error('Session changed during token refresh');
+          flushQueue(aborted, null);
+          return Promise.reject(aborted);
+        }
+
         setStoredAuth(newAuth);
         window.dispatchEvent(new CustomEvent('bwms:auth-refreshed', { detail: newAuth }));
         flushQueue(null, newAuth.accessToken);
         originalRequest.headers.Authorization = `Bearer ${newAuth.accessToken}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
+        const latest = getStoredAuth();
+
+        // Another tab won the refresh-token rotation race: retry with its fresh access token instead of logging out.
+        if (latest?.refreshToken && latest.refreshToken !== usedRefreshToken && latest.accessToken) {
+          window.dispatchEvent(new CustomEvent('bwms:auth-refreshed', { detail: latest }));
+          flushQueue(null, latest.accessToken);
+          originalRequest.headers.Authorization = `Bearer ${latest.accessToken}`;
+          return apiClient(originalRequest);
+        }
+
         flushQueue(refreshError, null);
-        setStoredAuth(null);
-        window.dispatchEvent(new Event('bwms:unauthorized'));
+        if (latest?.refreshToken === usedRefreshToken) {
+          setStoredAuth(null);
+          window.dispatchEvent(new Event('bwms:auth-expired'));
+        }
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

@@ -20,15 +20,19 @@ export function AuthProvider({ children }) {
       try {
         const user = await authApi.me();
         if (active) {
-          const latest = getStoredAuth() || stored;
+          const latest = getStoredAuth();
+          if (!latest?.accessToken) return;
           const updated = { ...latest, user };
           setStoredAuth(updated);
           setAuth(updated);
         }
       } catch {
         if (active) {
-          setStoredAuth(null);
-          setAuth(null);
+          const latest = getStoredAuth();
+          if (!latest || latest.accessToken === stored.accessToken) {
+            setStoredAuth(null);
+            setAuth(null);
+          }
         }
       } finally {
         if (active) setInitializing(false);
@@ -37,14 +41,23 @@ export function AuthProvider({ children }) {
 
     verifySession();
 
-    const handleUnauthorized = () => setAuth(null);
+    const handleExpired = () => setAuth(null);
     const handleRefreshed = (e) => setAuth(e.detail);
-    window.addEventListener('bwms:unauthorized', handleUnauthorized);
+    const handleStorage = (e) => {
+      if (e.key === 'bwms_auth') {
+        setAuth(getStoredAuth());
+      }
+    };
+    window.addEventListener('bwms:auth-expired', handleExpired);
+    window.addEventListener('bwms:unauthorized', handleExpired);
     window.addEventListener('bwms:auth-refreshed', handleRefreshed);
+    window.addEventListener('storage', handleStorage);
     return () => {
       active = false;
-      window.removeEventListener('bwms:unauthorized', handleUnauthorized);
+      window.removeEventListener('bwms:auth-expired', handleExpired);
+      window.removeEventListener('bwms:unauthorized', handleExpired);
       window.removeEventListener('bwms:auth-refreshed', handleRefreshed);
+      window.removeEventListener('storage', handleStorage);
     };
   }, []);
 
