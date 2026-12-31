@@ -9,6 +9,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   ExternalLink,
+  FileCheck2,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -98,10 +99,7 @@ function saveSeenDecisionKeys(userId, keysSet) {
 }
 
 function getDecisionTarget(tx) {
-  if (tx.type === 'INBOUND') return `/inbound?status=${tx.status}`;
-  if (tx.type === 'OUTBOUND') return `/outbound?status=${tx.status}`;
-  if (tx.type === 'ADJUSTMENT') return '/audit#audit-history-title';
-  return `/inbound?status=${tx.status}`;
+  return `/approvals?tab=${tx.status}&open=${tx.id}`;
 }
 
 function getPendingTarget(type) {
@@ -413,6 +411,11 @@ export default function Layout() {
           { to: '/inbound', label: 'Nhập kho (Stock-In)', icon: ArrowDownToLine },
           { to: '/outbound', label: 'Xuất kho (Stock-Out)', icon: ArrowUpFromLine },
           { to: '/audit', label: 'Kiểm kê & Điều chỉnh', icon: ClipboardCheck },
+          {
+            to: '/approvals',
+            label: isManagerOrAdmin ? 'Phê duyệt & Lịch sử' : 'Yêu cầu của tôi',
+            icon: FileCheck2,
+          },
         ],
       },
       {
@@ -420,9 +423,15 @@ export default function Layout() {
         items: systemItems,
       },
     ];
-  }, [isAdmin]);
+  }, [isAdmin, isManagerOrAdmin]);
 
-  const routeMeta = ROUTE_TITLES[location.pathname] || { group: 'Bookstore WMS', title: 'Quản lý kho' };
+  const routeMeta =
+    location.pathname === '/approvals'
+      ? {
+          group: 'Vận hành kho',
+          title: isManagerOrAdmin ? 'Phê duyệt & Lịch sử xử lý' : 'Yêu cầu phê duyệt của tôi',
+        }
+      : ROUTE_TITLES[location.pathname] || { group: 'Bookstore WMS', title: 'Quản lý kho' };
   const initials = getInitials(user?.fullName, user?.username);
 
   return (
@@ -664,6 +673,16 @@ export default function Layout() {
                       ))
                     )}
                   </div>
+
+                  <div className="notif-popover-footer">
+                    <button
+                      type="button"
+                      className="notif-footer-link"
+                      onClick={() => handlePendingNavigate('/approvals?tab=pending')}
+                    >
+                      Mở Phê duyệt &amp; Lịch sử →
+                    </button>
+                  </div>
                 </>
               ) : (
                 <>
@@ -741,10 +760,23 @@ export default function Layout() {
                               </span>
                               <span className="nowrap">{formatDateTime(tx.completedAt || tx.createdAt)}</span>
                             </div>
+                            {!isApproved && tx.rejectionReason && (
+                              <div className="notif-item-reason">Lý do: {tx.rejectionReason}</div>
+                            )}
                           </button>
                         );
                       })
                     )}
+                  </div>
+
+                  <div className="notif-popover-footer">
+                    <button
+                      type="button"
+                      className="notif-footer-link"
+                      onClick={() => handlePendingNavigate('/approvals')}
+                    >
+                      Xem tất cả yêu cầu của tôi →
+                    </button>
                   </div>
                 </>
               )}

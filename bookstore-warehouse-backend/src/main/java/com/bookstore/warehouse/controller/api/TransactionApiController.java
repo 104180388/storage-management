@@ -1,7 +1,9 @@
 package com.bookstore.warehouse.controller.api;
 
+import com.bookstore.warehouse.dto.request.CancelTransactionRequest;
 import com.bookstore.warehouse.dto.request.CreateTransactionRequest;
 import com.bookstore.warehouse.dto.response.ApiResponse;
+import com.bookstore.warehouse.dto.response.ApprovalSummaryResponse;
 import com.bookstore.warehouse.dto.response.PageResponse;
 import com.bookstore.warehouse.dto.response.TransactionResponse;
 import com.bookstore.warehouse.entity.TransactionStatus;
@@ -35,16 +37,43 @@ public class TransactionApiController {
     public ApiResponse<PageResponse<TransactionResponse>> getTransactions(
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) TransactionStatus status,
+            @RequestParam(defaultValue = "false") boolean decidedOnly,
+            @RequestParam(defaultValue = "false") boolean createdByMe,
+            @RequestParam(defaultValue = "false") boolean approvedByMe,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant toDate,
+            @RequestParam(defaultValue = "createdAt") String sortBy,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            Authentication authentication) {
+        boolean useCompletedDate = "completedAt".equals(sortBy);
+        String sortField = useCompletedDate ? "completedAt" : "createdAt";
         Pageable pageable = PageRequest.of(
                 Math.max(0, page),
                 Math.min(Math.max(1, size), 100),
-                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
-        return ApiResponse.ok(transactionService.searchTransactions(type, status, keyword, fromDate, toDate, pageable));
+                Sort.by(Sort.Direction.DESC, sortField).and(Sort.by(Sort.Direction.DESC, "id")));
+        String createdByUsername = createdByMe ? authentication.getName() : null;
+        String approvedByUsername = approvedByMe ? authentication.getName() : null;
+        return ApiResponse.ok(transactionService.searchTransactions(
+                type,
+                status,
+                decidedOnly,
+                createdByUsername,
+                approvedByUsername,
+                keyword,
+                fromDate,
+                toDate,
+                useCompletedDate,
+                pageable));
+    }
+
+    @GetMapping("/approval-summary")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    public ApiResponse<ApprovalSummaryResponse> getApprovalSummary(Authentication authentication) {
+        boolean isManagerOrAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ROLE_MANAGER".equals(a.getAuthority()));
+        return ApiResponse.ok(transactionService.getApprovalSummary(authentication.getName(), isManagerOrAdmin));
     }
 
     @GetMapping("/my-decisions")
@@ -86,9 +115,11 @@ public class TransactionApiController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ApiResponse<TransactionResponse> cancelTransaction(
             @PathVariable Long id,
+            @RequestBody(required = false) @Valid CancelTransactionRequest request,
             Authentication authentication) {
+        String reason = request != null ? request.rejectionReason() : null;
         return ApiResponse.ok(
-                "Đã hủy phiếu kho thành công",
-                transactionService.cancelTransaction(id, authentication.getName()));
+                "Đã từ chối / hủy phiếu kho thành công",
+                transactionService.cancelTransaction(id, authentication.getName(), reason));
     }
 }

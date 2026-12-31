@@ -5,6 +5,7 @@ import { booksApi, suppliersApi, transactionsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import ModalDialog from '../../components/ModalDialog';
+import RejectTransactionModal from '../../components/RejectTransactionModal';
 import Pagination from '../../components/Pagination';
 import { StatusBadge, TypeBadge } from '../../components/LowStockBadge';
 import { formatCurrency, formatDateTime, OUTBOUND_REASON_LABELS } from '../../utils/format';
@@ -43,9 +44,11 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Detail Modal
+  // Detail & Reject Modals
   const [detailTx, setDetailTx] = useState(null);
   const [detailError, setDetailError] = useState('');
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectError, setRejectError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
 
   const refreshBooks = () =>
@@ -280,28 +283,30 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
     }
   };
 
-  const handleCancel = async (tx) => {
-    if (!window.confirm(`Xác nhận hủy phiếu ${tx.code}?`)) return;
+  const openCancelModal = (tx) => {
+    setRejectError('');
+    setRejectTarget(tx);
+  };
+
+  const handleConfirmCancel = async (reason) => {
+    if (!rejectTarget) return;
     setActionBusy(true);
+    setRejectError('');
     setError('');
     setDetailError('');
     try {
-      const updated = await transactionsApi.cancel(tx.id);
-      setFeedback(`Đã hủy phiếu ${updated.code}.`);
+      const updated = await transactionsApi.cancel(rejectTarget.id, reason);
+      setFeedback(`Đã hủy / từ chối phiếu ${updated.code} kèm lý do: "${updated.rejectionReason || reason}".`);
       window.dispatchEvent(new Event('bwms:pending-changed'));
-      if (detailTx?.id === tx.id) setDetailTx(updated);
+      if (detailTx?.id === rejectTarget.id) setDetailTx(updated);
+      setRejectTarget(null);
       if (statusFilter && txPage.content.length <= 1 && page > 0) {
         setPage(page - 1);
       } else {
         loadTransactions(page);
       }
     } catch (err) {
-      const msg = extractErrorMessage(err, 'Hủy phiếu thất bại');
-      if (detailTx?.id === tx.id) {
-        setDetailError(msg);
-      } else {
-        setError(msg);
-      }
+      setRejectError(extractErrorMessage(err, 'Hủy phiếu thất bại'));
     } finally {
       setActionBusy(false);
     }
@@ -506,7 +511,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                               type="button"
                               className="btn btn-danger btn-sm"
                               disabled={actionBusy}
-                              onClick={() => handleCancel(tx)}
+                              onClick={() => openCancelModal(tx)}
                             >
                               <XCircle size={14} aria-hidden="true" />
                               Hủy
@@ -763,6 +768,15 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                 </>
               )}
             </p>
+            {detailTx.status === 'CANCELLED' && detailTx.rejectionReason && (
+              <div className="rejection-box" role="status">
+                <div className="rejection-box-title">
+                  <XCircle size={15} aria-hidden="true" />
+                  Lý do từ chối / hủy phiếu
+                </div>
+                <div className="rejection-box-body">{detailTx.rejectionReason}</div>
+              </div>
+            )}
             {detailTx.note && <p style={{ marginTop: 0 }}>Ghi chú: {detailTx.note}</p>}
 
             <div tabIndex={0} role="region" aria-label="Chi tiết đầu sách trong phiếu" className="table-wrapper">
@@ -808,7 +822,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                     type="button"
                     className="btn btn-danger"
                     disabled={actionBusy}
-                    onClick={() => handleCancel(detailTx)}
+                    onClick={() => openCancelModal(detailTx)}
                   >
                     Hủy phiếu
                   </button>
@@ -829,6 +843,18 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
           </div>
         )}
       </ModalDialog>
+
+      <RejectTransactionModal
+        open={Boolean(rejectTarget)}
+        transaction={rejectTarget}
+        busy={actionBusy}
+        error={rejectError}
+        onClose={() => {
+          setRejectTarget(null);
+          setRejectError('');
+        }}
+        onConfirm={handleConfirmCancel}
+      />
     </div>
   );
 }

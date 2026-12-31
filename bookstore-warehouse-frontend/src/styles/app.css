@@ -788,6 +788,39 @@ a {
   font-size: 0.86rem;
 }
 
+.notif-item-reason {
+  margin-top: 0.25rem;
+  font-size: 0.76rem;
+  color: var(--danger);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notif-popover-footer {
+  border-top: 1px solid var(--border);
+  padding: 0.55rem 0.75rem;
+  background: var(--surface-subtle);
+}
+
+.notif-footer-link {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.35rem 0.5rem;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.notif-footer-link:hover {
+  background: var(--surface-hover);
+}
+
 .mobile-only,
 .icon-btn.mobile-only {
   display: none;
@@ -919,9 +952,32 @@ a {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.kpi-grid.kpi-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.kpi-card-btn {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kpi-card-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--primary-border);
+}
+
+.kpi-card-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 @media (max-width: 1220px) {
   .kpi-grid,
-  .kpi-grid.kpi-grid-4 {
+  .kpi-grid.kpi-grid-4,
+  .kpi-grid.kpi-grid-3 {
     grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   }
 }
@@ -1215,6 +1271,8 @@ input[type="search"],
 input[type="email"],
 input[type="tel"],
 input[type="number"],
+input[type="date"],
+input[type="datetime-local"],
 select,
 textarea {
   font: inherit;
@@ -1592,7 +1650,10 @@ textarea:user-invalid,
 /* ==================== TABS ==================== */
 .tabs {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
   gap: 0.3rem;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1603,6 +1664,12 @@ textarea:user-invalid,
 }
 
 .tab-btn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
   background: transparent;
   border: 1px solid transparent;
   padding: 0.48rem 0.95rem;
@@ -1612,7 +1679,7 @@ textarea:user-invalid,
   font-size: 0.86rem;
   color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .tab-btn:hover {
@@ -1620,10 +1687,121 @@ textarea:user-invalid,
   background: var(--surface-subtle);
 }
 
-.tab-btn.active {
+.tab-btn.active,
+.tab-btn[aria-selected="true"] {
   background: var(--btn-primary-from);
   color: #ffffff;
   box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+}
+
+.tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.7rem 0.16rem;
+  border-block-end: 2px solid currentColor;
+  border-radius: 999px;
+}
+
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.25rem;
+  padding-inline: 0.35rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.tab-btn[aria-selected="true"] .tab-count,
+.tab-btn.active .tab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+/* ==================== REJECTION REASON UI ==================== */
+.reject-tx-summary {
+  padding: 0.72rem 0.9rem;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  margin-bottom: 0.95rem;
+}
+
+.field-label-small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 0.4rem;
+}
+
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.reason-chip {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 0.24rem 0.65rem;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.reason-chip:hover {
+  border-color: var(--danger-border);
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.reason-chip.active {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.rejection-box {
+  margin-bottom: 1rem;
+  padding: 0.78rem 0.95rem;
+  border-radius: 10px;
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.rejection-box-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 0.28rem;
+}
+
+.rejection-box-body {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rejection-inline {
+  font-size: 0.8rem;
+  line-height: 1.38;
+  color: var(--danger);
+  overflow-wrap: anywhere;
 }
 
 /* ==================== NATIVE <DIALOG> MODAL ==================== */

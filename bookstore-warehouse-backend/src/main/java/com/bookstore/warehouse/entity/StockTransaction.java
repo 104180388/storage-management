@@ -47,6 +47,9 @@ public class StockTransaction {
     @Column(columnDefinition = "TEXT")
     private String note;
 
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -149,6 +152,14 @@ public class StockTransaction {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
     }
 
     public Instant getCreatedAt() {

@@ -154,27 +154,7 @@ public class ReportService {
                     int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
                     long totalQty = summary != null ? ((Number) summary[2]).longValue() : 0L;
                     BigDecimal totalAmount = summary != null ? toBigDecimal(summary[3]) : BigDecimal.ZERO;
-                    return new TransactionResponse(
-                            tx.getId(),
-                            tx.getCode(),
-                            tx.getType(),
-                            tx.getStatus(),
-                            tx.getSupplier() != null ? tx.getSupplier().getId() : null,
-                            tx.getSupplier() != null ? tx.getSupplier().getName() : null,
-                            tx.getOutboundReason(),
-                            tx.getAuditScope(),
-                            tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
-                            tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
-                            tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
-                            tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
-                            tx.getNote(),
-                            totalItems,
-                            totalQty,
-                            totalAmount,
-                            tx.getCreatedAt(),
-                            tx.getCompletedAt(),
-                            List.of()
-                    );
+                    return TransactionResponse.summary(tx, totalItems, totalQty, totalAmount);
                 })
                 .toList();
 

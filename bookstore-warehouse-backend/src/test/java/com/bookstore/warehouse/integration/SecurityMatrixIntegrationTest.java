@@ -464,4 +464,123 @@ class SecurityMatrixIntegrationTest {
                 .andExpect(jsonPath("$.data[0].approvedByName").isNotEmpty())
                 .andExpect(jsonPath("$.data[0].completedAt").isNotEmpty());
     }
+
+    @Test
+    void approvalHistoryFiltersAndRejectionReason_workEndToEnd() throws Exception {
+        // 1. Staff creates an inbound PENDING slip
+        MvcResult createResult = mockMvc.perform(post("/api/v1/transactions")
+                        .with(user("staff").roles("STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "type": "INBOUND",
+                                  "supplierId": 1,
+                                  "note": "IT test approval history",
+                                  "items": [{ "bookId": 1, "quantity": 2, "unitCost": 65000 }]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode createdData = objectMapper.readTree(createResult.getResponse().getContentAsString()).path("data");
+        long txId = createdData.path("id").asLong();
+
+        // 1b. Newly created PENDING slip (approvedBy IS NULL) MUST appear in both manager pending queue & staff createdByMe queue
+        mockMvc.perform(get("/api/v1/transactions")
+                        .with(user("manager").roles("MANAGER"))
+                        .param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(txId));
+
+        mockMvc.perform(get("/api/v1/transactions")
+                        .with(user("staff").roles("STAFF"))
+                        .param("createdByMe", "true")
+                        .param("status", "PENDING"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(txId));
+
+        // 2. Manager cannot reject with reason > 500 chars (400)
+        String tooLong = "x".repeat(501);
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"" + tooLong + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.rejectionReason").isNotEmpty());
+
+        // 3. Staff cannot reject/cancel (403)
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("staff").roles("STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"Không có quyền\"}"))
+                .andExpect(status().isForbidden());
+
+        // 4. Manager rejects with valid reason
+        String reason = "Sai đơn giá nhập từ NCC";
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"" + reason + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.rejectionReason").value(reason));
+
+        // 5. Detail endpoint returns rejectionReason
+        mockMvc.perform(get("/api/v1/transactions/" + txId)
+                        .with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rejectionReason").value(reason));
+
+        // 6. Staff createdByMe + status=CANCELLED returns rejected slip
+        mockMvc.perform(get("/api/v1/transactions")
+                        .with(user("staff").roles("STAFF"))
+                        .param("createdByMe", "true")
+                        .param("status", "CANCELLED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(txId))
+                .andExpect(jsonPath("$.data.content[0].rejectionReason").value(reason));
+
+        // 7. Manager decidedOnly + approvedByMe + sortBy=completedAt returns slip at index 0
+        mockMvc.perform(get("/api/v1/transactions")
+                        .with(user("manager").roles("MANAGER"))
+                        .param("decidedOnly", "true")
+                        .param("approvedByMe", "true")
+                        .param("sortBy", "completedAt"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(txId))
+                .andExpect(jsonPath("$.data.content[0].rejectionReason").value(reason));
+
+        // 8. Keyword search matches rejectionReason
+        mockMvc.perform(get("/api/v1/transactions")
+                        .with(user("manager").roles("MANAGER"))
+                        .param("keyword", "Sai đơn giá"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].id").value(txId));
+
+        // 9. Staff /my-decisions includes rejectionReason
+        mockMvc.perform(get("/api/v1/transactions/my-decisions")
+                        .with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(txId))
+                .andExpect(jsonPath("$.data[0].rejectionReason").value(reason));
+
+        // 10. Approval summary counters work for staff (scoped) and manager (global + decidedByMe)
+        mockMvc.perform(get("/api/v1/transactions/approval-summary")
+                        .with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.myCancelled").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.pendingTotal").value(0));
+
+        mockMvc.perform(get("/api/v1/transactions/approval-summary")
+                        .with(user("manager").roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.cancelledTotal").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.data.decidedByMeCancelled").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        // 11. MVC printable slip displays rejection reason
+        mockMvc.perform(get("/admin/transactions/" + txId + "/print")
+                        .with(user("manager").roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(reason)));
+    }
 }

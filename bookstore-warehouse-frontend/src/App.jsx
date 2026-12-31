@@ -8,6 +8,7 @@ import BooksPage from './pages/Books/BooksPage';
 import InboundPage from './pages/Transactions/InboundPage';
 import OutboundPage from './pages/Transactions/OutboundPage';
 import AuditPage from './pages/Audit/AuditPage';
+import ApprovalsPage from './pages/Approvals/ApprovalsPage';
 import ReportsPage from './pages/Reports/ReportsPage';
 import CatalogsPage from './pages/Admin/CatalogsPage';
 import UsersPage from './pages/Admin/UsersPage';
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="outbound" element={<OutboundPage />} />
             <Route path="transactions" element={<Navigate to="/inbound" replace />} />
             <Route path="audit" element={<AuditPage />} />
+            <Route path="approvals" element={<ApprovalsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="catalogs" element={<CatalogsPage />} />
             <Route

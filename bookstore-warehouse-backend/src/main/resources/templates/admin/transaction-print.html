@@ -80,6 +80,14 @@
         </div>
     </div>
 
+    <div th:if="${tx.status.name() == 'CANCELLED' and tx.rejectionReason != null}"
+         style="margin-bottom: 1.25rem; padding: 0.8rem 1rem; border-radius: 10px; border: 1px solid #fecaca; background: #fef2f2; color: #991b1b;">
+        <div style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 0.25rem;">
+            Lý do từ chối / hủy phiếu
+        </div>
+        <div style="font-size: 0.94rem; font-weight: 500;" th:text="${tx.rejectionReason}">Lý do từ chối</div>
+    </div>
+
     <div class="print-table-wrap">
         <table class="data-table print-table" style="border: 1px solid var(--border);">
             <thead>

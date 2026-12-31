@@ -23,6 +23,7 @@ public record TransactionResponse(
         Long approvedById,
         String approvedByName,
         String note,
+        String rejectionReason,
         int totalItems,
         long totalQuantity,
         BigDecimal totalAmount,
@@ -30,6 +31,35 @@ public record TransactionResponse(
         Instant completedAt,
         List<TransactionItemResponse> items
 ) {
+    public static TransactionResponse summary(
+            StockTransaction tx,
+            int totalItems,
+            long totalQuantity,
+            BigDecimal totalAmount) {
+        return new TransactionResponse(
+                tx.getId(),
+                tx.getCode(),
+                tx.getType(),
+                tx.getStatus(),
+                tx.getSupplier() != null ? tx.getSupplier().getId() : null,
+                tx.getSupplier() != null ? tx.getSupplier().getName() : null,
+                tx.getOutboundReason(),
+                tx.getAuditScope(),
+                tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
+                tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
+                tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
+                tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
+                tx.getNote(),
+                tx.getRejectionReason(),
+                totalItems,
+                totalQuantity,
+                totalAmount,
+                tx.getCreatedAt(),
+                tx.getCompletedAt(),
+                List.of()
+        );
+    }
+
     public static TransactionResponse from(StockTransaction tx, boolean includeItems) {
         List<TransactionItemResponse> itemResponses = includeItems
                 ? tx.getItems().stream().map(TransactionItemResponse::from).toList()
@@ -55,6 +85,7 @@ public record TransactionResponse(
                 tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
                 tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
                 tx.getNote(),
+                tx.getRejectionReason(),
                 count,
                 qty,
                 amount,

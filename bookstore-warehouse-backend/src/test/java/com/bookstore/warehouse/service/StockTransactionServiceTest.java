@@ -128,6 +128,49 @@ class StockTransactionServiceTest {
     }
 
     @Test
+    void cancelTransaction_withRejectionReason_savesTrimmedReasonAndCompletedAt() {
+        StockTransaction tx = new StockTransaction();
+        tx.setId(103L);
+        tx.setCode("IN-20261231-REJ1");
+        tx.setType(TransactionType.INBOUND);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(103L)).thenReturn(Optional.of(tx));
+        when(transactionRepository.save(any(StockTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findDetailById(103L)).thenReturn(Optional.of(tx));
+
+        TransactionResponse res = service.cancelTransaction(103L, "manager", "  Sai đơn giá nhập từ NCC  ");
+
+        assertThat(tx.getStatus()).isEqualTo(TransactionStatus.CANCELLED);
+        assertThat(tx.getRejectionReason()).isEqualTo("Sai đơn giá nhập từ NCC");
+        assertThat(tx.getApprovedBy()).isEqualTo(manager);
+        assertThat(tx.getCompletedAt()).isNotNull();
+        assertThat(res.rejectionReason()).isEqualTo("Sai đơn giá nhập từ NCC");
+    }
+
+    @Test
+    void cancelTransaction_withBlankReason_storesNullReason() {
+        StockTransaction tx = new StockTransaction();
+        tx.setId(104L);
+        tx.setCode("IN-20261231-REJ2");
+        tx.setType(TransactionType.INBOUND);
+        tx.setStatus(TransactionStatus.PENDING);
+        tx.setCreatedBy(manager);
+
+        when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
+        when(transactionRepository.findByIdForUpdate(104L)).thenReturn(Optional.of(tx));
+        when(transactionRepository.save(any(StockTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactionRepository.findDetailById(104L)).thenReturn(Optional.of(tx));
+
+        TransactionResponse res = service.cancelTransaction(104L, "manager", "   ");
+
+        assertThat(tx.getRejectionReason()).isNull();
+        assertThat(res.rejectionReason()).isNull();
+    }
+
+    @Test
     void createAndApproveAuditAdjustment_calculatesExactVarianceAndUpdatesStock() {
         // Test creation calculates variance = actual(3) - system(5) = -2
         java.util.concurrent.atomic.AtomicReference<StockTransaction> savedRef = new java.util.concurrent.atomic.AtomicReference<>();

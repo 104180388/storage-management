@@ -5,6 +5,7 @@ import { booksApi, transactionsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import ModalDialog from '../../components/ModalDialog';
+import RejectTransactionModal from '../../components/RejectTransactionModal';
 import Pagination from '../../components/Pagination';
 import { StatusBadge, TypeBadge } from '../../components/LowStockBadge';
 import { formatCurrency, formatDateTime } from '../../utils/format';
@@ -42,6 +43,8 @@ export default function AuditPage() {
 
   const [detailTx, setDetailTx] = useState(null);
   const [detailError, setDetailError] = useState('');
+  const [rejectTarget, setRejectTarget] = useState(null);
+  const [rejectError, setRejectError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
 
   const [error, setError] = useState('');
@@ -229,25 +232,27 @@ export default function AuditPage() {
     }
   };
 
-  const handleCancelAudit = async (tx) => {
-    if (!window.confirm(`Hủy yêu cầu kiểm kê ${tx.code}?`)) return;
+  const openCancelAuditModal = (tx) => {
+    setRejectError('');
+    setRejectTarget(tx);
+  };
+
+  const handleConfirmCancelAudit = async (reason) => {
+    if (!rejectTarget) return;
     setActionBusy(true);
+    setRejectError('');
     setError('');
     setDetailError('');
     try {
-      const updated = await transactionsApi.cancel(tx.id);
-      setFeedback(`Đã hủy phiếu kiểm kê ${updated.code}.`);
+      const updated = await transactionsApi.cancel(rejectTarget.id, reason);
+      setFeedback(`Đã hủy / từ chối phiếu kiểm kê ${updated.code} kèm lý do: "${updated.rejectionReason || reason}".`);
       window.dispatchEvent(new Event('bwms:pending-changed'));
-      if (detailTx?.id === tx.id) setDetailTx(updated);
+      if (detailTx?.id === rejectTarget.id) setDetailTx(updated);
+      setRejectTarget(null);
       loadPendingAudits();
       loadAuditHistory(historyPageNum);
     } catch (err) {
-      const msg = extractErrorMessage(err, 'Không thể hủy phiếu kiểm kê');
-      if (detailTx?.id === tx.id) {
-        setDetailError(msg);
-      } else {
-        setError(msg);
-      }
+      setRejectError(extractErrorMessage(err, 'Không thể hủy phiếu kiểm kê'));
     } finally {
       setActionBusy(false);
     }
@@ -502,7 +507,7 @@ export default function AuditPage() {
                         type="button"
                         className="btn btn-danger btn-sm"
                         disabled={actionBusy}
-                        onClick={() => handleCancelAudit(tx)}
+                        onClick={() => openCancelAuditModal(tx)}
                       >
                         <XCircle size={14} aria-hidden="true" />
                         Hủy
@@ -619,6 +624,15 @@ export default function AuditPage() {
                 </>
               )}
             </p>
+            {detailTx.status === 'CANCELLED' && detailTx.rejectionReason && (
+              <div className="rejection-box" role="status">
+                <div className="rejection-box-title">
+                  <XCircle size={15} aria-hidden="true" />
+                  Lý do từ chối / hủy phiếu
+                </div>
+                <div className="rejection-box-body">{detailTx.rejectionReason}</div>
+              </div>
+            )}
             {detailTx.note && <p style={{ marginTop: 0 }}>Ghi chú: {detailTx.note}</p>}
 
             <div tabIndex={0} role="region" aria-label="Chi tiết đầu sách kiểm kê" className="table-wrapper">
@@ -680,7 +694,7 @@ export default function AuditPage() {
                     type="button"
                     className="btn btn-danger"
                     disabled={actionBusy}
-                    onClick={() => handleCancelAudit(detailTx)}
+                    onClick={() => openCancelAuditModal(detailTx)}
                   >
                     Hủy phiếu
                   </button>
@@ -701,6 +715,18 @@ export default function AuditPage() {
           </div>
         )}
       </ModalDialog>
+
+      <RejectTransactionModal
+        open={Boolean(rejectTarget)}
+        transaction={rejectTarget}
+        busy={actionBusy}
+        error={rejectError}
+        onClose={() => {
+          setRejectTarget(null);
+          setRejectError('');
+        }}
+        onConfirm={handleConfirmCancelAudit}
+      />
     </div>
   );
 }

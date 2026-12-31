@@ -2,6 +2,7 @@ package com.bookstore.warehouse.service;
 
 import com.bookstore.warehouse.dto.request.CreateTransactionRequest;
 import com.bookstore.warehouse.dto.request.TransactionItemRequest;
+import com.bookstore.warehouse.dto.response.ApprovalSummaryResponse;
 import com.bookstore.warehouse.dto.response.PageResponse;
 import com.bookstore.warehouse.dto.response.TransactionResponse;
 import com.bookstore.warehouse.entity.*;
@@ -60,8 +61,32 @@ public class StockTransactionService {
             Instant fromDate,
             Instant toDate,
             Pageable pageable) {
+        return searchTransactions(type, status, false, null, null, keyword, fromDate, toDate, false, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TransactionResponse> searchTransactions(
+            TransactionType type,
+            TransactionStatus status,
+            boolean decidedOnly,
+            String createdByUsername,
+            String approvedByUsername,
+            String keyword,
+            Instant fromDate,
+            Instant toDate,
+            boolean useCompletedDate,
+            Pageable pageable) {
         Page<StockTransaction> page = transactionRepository.searchTransactions(
-                type, status, SqlLikeUtils.escape(keyword), fromDate, toDate, pageable);
+                type,
+                status,
+                decidedOnly,
+                createdByUsername,
+                approvedByUsername,
+                SqlLikeUtils.escape(keyword),
+                fromDate,
+                toDate,
+                useCompletedDate,
+                pageable);
 
         List<Long> txIds = page.getContent().stream().map(StockTransaction::getId).toList();
         Map<Long, Object[]> summaryMap = new HashMap<>();
@@ -78,29 +103,48 @@ public class StockTransactionService {
             BigDecimal totalAmount = summary != null && summary[3] != null
                     ? (summary[3] instanceof BigDecimal bd ? bd : new BigDecimal(summary[3].toString()))
                     : BigDecimal.ZERO;
-            return new TransactionResponse(
-                    tx.getId(),
-                    tx.getCode(),
-                    tx.getType(),
-                    tx.getStatus(),
-                    tx.getSupplier() != null ? tx.getSupplier().getId() : null,
-                    tx.getSupplier() != null ? tx.getSupplier().getName() : null,
-                    tx.getOutboundReason(),
-                    tx.getAuditScope(),
-                    tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
-                    tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
-                    tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
-                    tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
-                    tx.getNote(),
-                    totalItems,
-                    totalQty,
-                    totalAmount,
-                    tx.getCreatedAt(),
-                    tx.getCompletedAt(),
-                    List.of()
-            );
+            return TransactionResponse.summary(tx, totalItems, totalQty, totalAmount);
         });
         return PageResponse.from(mapped);
+    }
+
+    @Transactional(readOnly = true)
+    public ApprovalSummaryResponse getApprovalSummary(String username, boolean isManagerOrAdmin) {
+        long myPending = transactionRepository.countByCreatedByUsernameAndStatus(username, TransactionStatus.PENDING);
+        long myCompleted = transactionRepository.countByCreatedByUsernameAndStatus(username, TransactionStatus.COMPLETED);
+        long myCancelled = transactionRepository.countByCreatedByUsernameAndStatus(username, TransactionStatus.CANCELLED);
+
+        if (!isManagerOrAdmin) {
+            return new ApprovalSummaryResponse(
+                    0L, 0L, 0L, 0L,
+                    0L, 0L,
+                    myPending, myCompleted, myCancelled,
+                    0L, 0L
+            );
+        }
+
+        long pendingInbound = transactionRepository.countByTypeAndStatus(TransactionType.INBOUND, TransactionStatus.PENDING);
+        long pendingOutbound = transactionRepository.countByTypeAndStatus(TransactionType.OUTBOUND, TransactionStatus.PENDING);
+        long pendingAdjustment = transactionRepository.countByTypeAndStatus(TransactionType.ADJUSTMENT, TransactionStatus.PENDING);
+        long pendingTotal = pendingInbound + pendingOutbound + pendingAdjustment;
+        long completedTotal = transactionRepository.countByStatus(TransactionStatus.COMPLETED);
+        long cancelledTotal = transactionRepository.countByStatus(TransactionStatus.CANCELLED);
+        long decidedByMeCompleted = transactionRepository.countByApprovedByUsernameAndStatus(username, TransactionStatus.COMPLETED);
+        long decidedByMeCancelled = transactionRepository.countByApprovedByUsernameAndStatus(username, TransactionStatus.CANCELLED);
+
+        return new ApprovalSummaryResponse(
+                pendingTotal,
+                pendingInbound,
+                pendingOutbound,
+                pendingAdjustment,
+                completedTotal,
+                cancelledTotal,
+                myPending,
+                myCompleted,
+                myCancelled,
+                decidedByMeCompleted,
+                decidedByMeCancelled
+        );
     }
 
     @Transactional(readOnly = true)
@@ -127,27 +171,7 @@ public class StockTransactionService {
             BigDecimal totalAmount = summary != null && summary[3] != null
                     ? (summary[3] instanceof BigDecimal bd ? bd : new BigDecimal(summary[3].toString()))
                     : BigDecimal.ZERO;
-            return new TransactionResponse(
-                    tx.getId(),
-                    tx.getCode(),
-                    tx.getType(),
-                    tx.getStatus(),
-                    tx.getSupplier() != null ? tx.getSupplier().getId() : null,
-                    tx.getSupplier() != null ? tx.getSupplier().getName() : null,
-                    tx.getOutboundReason(),
-                    tx.getAuditScope(),
-                    tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
-                    tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
-                    tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
-                    tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
-                    tx.getNote(),
-                    totalItems,
-                    totalQty,
-                    totalAmount,
-                    tx.getCreatedAt(),
-                    tx.getCompletedAt(),
-                    List.of()
-            );
+            return TransactionResponse.summary(tx, totalItems, totalQty, totalAmount);
         }).toList();
     }
 
@@ -388,6 +412,11 @@ public class StockTransactionService {
 
     @Transactional(rollbackFor = Exception.class)
     public TransactionResponse cancelTransaction(Long transactionId, String actorUsername) {
+        return cancelTransaction(transactionId, actorUsername, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public TransactionResponse cancelTransaction(Long transactionId, String actorUsername, String rejectionReason) {
         User actor = userRepository.findByUsername(actorUsername)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + actorUsername));
 
@@ -399,6 +428,8 @@ public class StockTransactionService {
                     "Chỉ có thể hủy phiếu đang ở trạng thái PENDING (hiện tại: " + tx.getStatus() + ")");
         }
 
+        String cleanedReason = trimToNull(rejectionReason);
+        tx.setRejectionReason(cleanedReason != null ? truncate(cleanedReason, 500) : null);
         tx.setStatus(TransactionStatus.CANCELLED);
         tx.setApprovedBy(actor);
         tx.setCompletedAt(Instant.now());
