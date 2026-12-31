@@ -11,6 +11,7 @@ import com.bookstore.warehouse.exception.ResourceNotFoundException;
 import com.bookstore.warehouse.repository.*;
 import com.bookstore.warehouse.util.SqlLikeUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +101,54 @@ public class StockTransactionService {
             );
         });
         return PageResponse.from(mapped);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TransactionResponse> getMyDecidedTransactions(String username, int limit) {
+        int safeLimit = Math.min(Math.max(limit, 1), 50);
+        List<StockTransaction> transactions = transactionRepository.findDecidedByCreatorUsername(
+                username, PageRequest.of(0, safeLimit));
+        return mapTransactionSummaries(transactions);
+    }
+
+    private List<TransactionResponse> mapTransactionSummaries(List<StockTransaction> transactions) {
+        if (transactions.isEmpty()) {
+            return List.of();
+        }
+        List<Long> txIds = transactions.stream().map(StockTransaction::getId).toList();
+        Map<Long, Object[]> summaryMap = new HashMap<>();
+        for (Object[] row : transactionItemRepository.summarizeByTransactionIds(txIds)) {
+            summaryMap.put(((Number) row[0]).longValue(), row);
+        }
+        return transactions.stream().map(tx -> {
+            Object[] summary = summaryMap.get(tx.getId());
+            int totalItems = summary != null ? ((Number) summary[1]).intValue() : 0;
+            long totalQty = summary != null ? ((Number) summary[2]).longValue() : 0L;
+            BigDecimal totalAmount = summary != null && summary[3] != null
+                    ? (summary[3] instanceof BigDecimal bd ? bd : new BigDecimal(summary[3].toString()))
+                    : BigDecimal.ZERO;
+            return new TransactionResponse(
+                    tx.getId(),
+                    tx.getCode(),
+                    tx.getType(),
+                    tx.getStatus(),
+                    tx.getSupplier() != null ? tx.getSupplier().getId() : null,
+                    tx.getSupplier() != null ? tx.getSupplier().getName() : null,
+                    tx.getOutboundReason(),
+                    tx.getAuditScope(),
+                    tx.getCreatedBy() != null ? tx.getCreatedBy().getId() : null,
+                    tx.getCreatedBy() != null ? tx.getCreatedBy().getFullName() : null,
+                    tx.getApprovedBy() != null ? tx.getApprovedBy().getId() : null,
+                    tx.getApprovedBy() != null ? tx.getApprovedBy().getFullName() : null,
+                    tx.getNote(),
+                    totalItems,
+                    totalQty,
+                    totalAmount,
+                    tx.getCreatedAt(),
+                    tx.getCompletedAt(),
+                    List.of()
+            );
+        }).toList();
     }
 
     @Transactional(readOnly = true)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { CheckCircle2, ClipboardCheck, Eye, Filter, Printer, XCircle } from 'lucide-react';
 import { booksApi, transactionsApi } from '../../api/endpoints';
 import { extractErrorMessage, MVC_BASE_URL } from '../../api/client';
@@ -24,6 +25,7 @@ function parseActualQuantity(raw) {
 
 export default function AuditPage() {
   const { isManagerOrAdmin } = useAuth();
+  const location = useLocation();
 
   const [shelfZone, setShelfZone] = useState('');
   const [appliedShelfZone, setAppliedShelfZone] = useState('');
@@ -118,6 +120,14 @@ export default function AuditPage() {
     loadAuditHistory(historyPageNum);
   }, [historyPageNum]);
 
+  useEffect(() => {
+    if (location.hash === '#pending-audit-title' && pendingAudits.length > 0) {
+      document.getElementById('pending-audit-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (location.hash === '#audit-history-title' && !loadingHistory) {
+      document.getElementById('audit-history-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash, pendingAudits.length, loadingHistory]);
+
   const updateRow = (bookId, patch) => {
     setAuditRows((prev) =>
       prev.map((row) => (row.book.id === bookId ? { ...row, ...patch } : row))
@@ -166,6 +176,7 @@ export default function AuditPage() {
         })),
       });
       setFeedback(`Đã lập phiếu kiểm kê ${created.code} ở trạng thái PENDING (chờ Quản lý duyệt điều chỉnh).`);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       setAuditNote('');
       setHistoryPageNum(0);
       loadPendingAudits();
@@ -201,6 +212,7 @@ export default function AuditPage() {
       const updated = await transactionsApi.approve(tx.id);
       setFeedback(`Đã duyệt biên bản kiểm kê ${updated.code} và cập nhật tồn kho thực tế.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       window.dispatchEvent(new Event('bwms:inventory-changed'));
       loadPendingAudits();
       loadAuditHistory(historyPageNum);
@@ -225,6 +237,7 @@ export default function AuditPage() {
     try {
       const updated = await transactionsApi.cancel(tx.id);
       setFeedback(`Đã hủy phiếu kiểm kê ${updated.code}.`);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       if (detailTx?.id === tx.id) setDetailTx(updated);
       loadPendingAudits();
       loadAuditHistory(historyPageNum);

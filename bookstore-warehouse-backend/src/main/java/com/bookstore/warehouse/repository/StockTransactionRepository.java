@@ -51,4 +51,17 @@ public interface StockTransactionRepository extends JpaRepository<StockTransacti
 
     @EntityGraph(attributePaths = {"supplier", "createdBy", "approvedBy"})
     List<StockTransaction> findTop10ByOrderByCreatedAtDescIdDesc();
+
+    @EntityGraph(attributePaths = {"supplier", "createdBy", "approvedBy"})
+    @Query("""
+            SELECT t FROM StockTransaction t
+            WHERE t.createdBy.username = :username
+              AND t.status IN (
+                  com.bookstore.warehouse.entity.TransactionStatus.COMPLETED,
+                  com.bookstore.warehouse.entity.TransactionStatus.CANCELLED
+              )
+              AND t.completedAt IS NOT NULL
+            ORDER BY t.completedAt DESC, t.id DESC
+            """)
+    List<StockTransaction> findDecidedByCreatorUsername(@Param("username") String username, Pageable pageable);
 }

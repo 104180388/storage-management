@@ -408,4 +408,60 @@ class SecurityMatrixIntegrationTest {
             userRepository.saveAndFlush(staff);
         }
     }
+
+    @Test
+    void staffMyDecisionsReturnsOnlyOwnCompletedOrCancelledTransactions() throws Exception {
+        // 1. Unauthenticated access must be rejected with 401
+        mockMvc.perform(get("/api/v1/transactions/my-decisions"))
+                .andExpect(status().isUnauthorized());
+
+        // 2. Staff creates a new PENDING inbound slip
+        MvcResult createResult = mockMvc.perform(post("/api/v1/transactions")
+                        .with(user("staff").roles("STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "type": "INBOUND",
+                                  "supplierId": 1,
+                                  "note": "IT test staff notification",
+                                  "items": [{ "bookId": 1, "quantity": 1, "unitCost": 65000 }]
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode createdData = objectMapper.readTree(createResult.getResponse().getContentAsString()).path("data");
+        long txId = createdData.path("id").asLong();
+        String txCode = createdData.path("code").asText();
+
+        User staffUser = userRepository.findByUsername("staff").orElseThrow();
+
+        // 3. While PENDING, it must NOT appear in staff's /my-decisions
+        MvcResult beforeResult = mockMvc.perform(get("/api/v1/transactions/my-decisions")
+                        .with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andReturn();
+        JsonNode beforeList = objectMapper.readTree(beforeResult.getResponse().getContentAsString()).path("data");
+        for (JsonNode item : beforeList) {
+            assertThat(item.path("createdByName").asText()).isEqualTo(staffUser.getFullName());
+            assertThat(item.path("status").asText()).isIn("COMPLETED", "CANCELLED");
+            assertThat(item.path("id").asLong()).isNotEqualTo(txId);
+        }
+
+        // 4. Manager cancels (rejects) the staff slip
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("CANCELLED"));
+
+        // 5. Immediately after rejection, it must appear at index 0 of staff's /my-decisions
+        mockMvc.perform(get("/api/v1/transactions/my-decisions")
+                        .with(user("staff").roles("STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(txId))
+                .andExpect(jsonPath("$.data[0].code").value(txCode))
+                .andExpect(jsonPath("$.data[0].status").value("CANCELLED"))
+                .andExpect(jsonPath("$.data[0].approvedByName").isNotEmpty())
+                .andExpect(jsonPath("$.data[0].completedAt").isNotEmpty());
+    }
 }

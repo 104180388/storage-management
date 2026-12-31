@@ -18,6 +18,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/transactions")
@@ -44,6 +45,14 @@ public class TransactionApiController {
                 Math.min(Math.max(1, size), 100),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id")));
         return ApiResponse.ok(transactionService.searchTransactions(type, status, keyword, fromDate, toDate, pageable));
+    }
+
+    @GetMapping("/my-decisions")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    public ApiResponse<List<TransactionResponse>> getMyDecisions(
+            @RequestParam(defaultValue = "20") int size,
+            Authentication authentication) {
+        return ApiResponse.ok(transactionService.getMyDecidedTransactions(authentication.getName(), size));
     }
 
     @GetMapping("/{id}")

@@ -218,6 +218,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       };
       const created = await transactionsApi.create(payload);
       setFeedback(`Đã tạo phiếu ${isInbound ? 'nhập' : 'xuất'} kho ${created.code} ở trạng thái PENDING (chờ duyệt).`);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       setCreateOpen(false);
       if (page === 0) {
         loadTransactions(0);
@@ -259,6 +260,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
       const updated = await transactionsApi.approve(tx.id);
       setFeedback(`Đã phê duyệt phiếu ${updated.code} và ghi nhận vào sổ lịch sử tồn kho.`);
       if (detailTx?.id === tx.id) setDetailTx(updated);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       window.dispatchEvent(new Event('bwms:inventory-changed'));
       if (statusFilter && txPage.content.length <= 1 && page > 0) {
         setPage(page - 1);
@@ -286,6 +288,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
     try {
       const updated = await transactionsApi.cancel(tx.id);
       setFeedback(`Đã hủy phiếu ${updated.code}.`);
+      window.dispatchEvent(new Event('bwms:pending-changed'));
       if (detailTx?.id === tx.id) setDetailTx(updated);
       if (statusFilter && txPage.content.length <= 1 && page > 0) {
         setPage(page - 1);

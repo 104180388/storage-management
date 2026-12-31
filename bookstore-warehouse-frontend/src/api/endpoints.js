@@ -34,6 +34,7 @@ export const suppliersApi = {
 
 export const transactionsApi = {
   list: (params) => apiClient.get('/transactions', { params }).then((r) => r.data.data),
+  myDecisions: (size = 20) => apiClient.get('/transactions/my-decisions', { params: { size } }).then((r) => r.data.data),
   detail: (id) => apiClient.get(`/transactions/${id}`).then((r) => r.data.data),
   create: (payload) => apiClient.post('/transactions', payload).then((r) => r.data.data),
   approve: (id) => apiClient.put(`/transactions/${id}/approve`).then((r) => r.data.data),
