@@ -181,10 +181,10 @@ export default function CatalogsPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">Mã</th>
+                  <th scope="col" className="text-center nowrap">Mã</th>
                   <th scope="col">Tên thể loại</th>
                   <th scope="col">Mô tả</th>
-                  {isManagerOrAdmin && <th scope="col" className="text-right">Thao tác</th>}
+                  {isManagerOrAdmin && <th scope="col" className="text-center nowrap">Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
@@ -203,7 +203,7 @@ export default function CatalogsPage() {
                 ) : (
                   categories.map((cat) => (
                     <tr key={cat.id}>
-                      <td className="mono">
+                      <td className="mono text-center nowrap">
                         <span className="badge badge-neutral">{cat.code}</span>
                       </td>
                       <td>
@@ -211,8 +211,8 @@ export default function CatalogsPage() {
                       </td>
                       <td className="muted">{cat.description || '—'}</td>
                       {isManagerOrAdmin && (
-                        <td className="text-right">
-                          <div className="btn-group">
+                        <td className="text-center nowrap">
+                          <div className="btn-group-nowrap">
                             <button
                               type="button"
                               className="btn btn-outline btn-sm"
@@ -257,7 +257,7 @@ export default function CatalogsPage() {
                   <th scope="col">Số điện thoại</th>
                   <th scope="col">Email</th>
                   <th scope="col">Địa chỉ</th>
-                  {isManagerOrAdmin && <th scope="col" className="text-right">Thao tác</th>}
+                  {isManagerOrAdmin && <th scope="col" className="text-center nowrap">Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
@@ -284,7 +284,7 @@ export default function CatalogsPage() {
                       <td className="nowrap muted">{sup.email || '—'}</td>
                       <td className="muted">{sup.address || '—'}</td>
                       {isManagerOrAdmin && (
-                        <td className="text-right nowrap">
+                        <td className="text-center nowrap">
                           <div className="btn-group-nowrap">
                             <button
                               type="button"

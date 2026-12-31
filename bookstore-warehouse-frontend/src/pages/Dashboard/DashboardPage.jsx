@@ -299,9 +299,9 @@ export default function DashboardPage() {
                   <thead>
                     <tr>
                       <th scope="col">Tên sách</th>
-                      <th scope="col">Kệ</th>
-                      <th scope="col" className="text-right">Tồn kho</th>
-                      <th scope="col">Trạng thái</th>
+                      <th scope="col" className="text-center nowrap">Kệ</th>
+                      <th scope="col" className="text-right nowrap">Tồn kho</th>
+                      <th scope="col" className="text-center nowrap">Trạng thái</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -315,19 +315,19 @@ export default function DashboardPage() {
                       data.lowStockBooks.map((book) => (
                         <tr key={book.id}>
                           <td style={{ fontWeight: 600 }}>{book.title}</td>
-                          <td className="nowrap">
+                          <td className="text-center nowrap">
                             <span className="badge badge-neutral mono">{book.shelfLocation}</span>
                           </td>
                           <td className="text-right nowrap">
                             <div className="stock-cell">
-                              <strong>{book.stockQuantity}</strong>
                               <StockLevelMeter
                                 stockQuantity={book.stockQuantity}
                                 minStockLevel={book.minStockLevel}
                               />
+                              <strong>{book.stockQuantity}</strong>
                             </div>
                           </td>
-                          <td className="nowrap">
+                          <td className="text-center nowrap">
                             <LowStockBadge stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
                           </td>
                         </tr>
@@ -355,9 +355,9 @@ export default function DashboardPage() {
                   <thead>
                     <tr>
                       <th scope="col">Mã phiếu</th>
-                      <th scope="col">Loại</th>
-                      <th scope="col">Trạng thái</th>
-                      <th scope="col" className="text-right">Thời gian</th>
+                      <th scope="col" className="text-center nowrap">Loại</th>
+                      <th scope="col" className="text-center nowrap">Trạng thái</th>
+                      <th scope="col" className="text-right nowrap">Thời gian</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -373,10 +373,10 @@ export default function DashboardPage() {
                           <td className="mono nowrap">
                             <strong>{tx.code}</strong>
                           </td>
-                          <td className="nowrap">
+                          <td className="text-center nowrap">
                             <TypeBadge type={tx.type} />
                           </td>
-                          <td className="nowrap">
+                          <td className="text-center nowrap">
                             <StatusBadge status={tx.status} />
                           </td>
                           <td className="muted nowrap text-right" style={{ fontSize: '0.8rem' }}>

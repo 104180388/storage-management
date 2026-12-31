@@ -418,12 +418,12 @@ export default function BooksPage() {
                 <th scope="col" style={{ minWidth: 185 }}>Tên sách</th>
                 <th scope="col">Tác giả</th>
                 <th scope="col">Thể loại</th>
-                <th scope="col">Kệ</th>
-                <th scope="col" className="text-right">Tồn</th>
-                <th scope="col" className="text-right" title="Ngưỡng tồn kho tối thiểu">Ngưỡng</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col" className="text-right">Giá vốn</th>
-                {isManagerOrAdmin && <th scope="col" className="text-right">Thao tác</th>}
+                <th scope="col" className="text-center nowrap">Kệ</th>
+                <th scope="col" className="text-right nowrap">Tồn</th>
+                <th scope="col" className="text-center nowrap" title="Ngưỡng tồn kho tối thiểu">Ngưỡng</th>
+                <th scope="col" className="text-center nowrap">Trạng thái</th>
+                <th scope="col" className="text-right nowrap">Giá vốn</th>
+                {isManagerOrAdmin && <th scope="col" className="text-center nowrap">Thao tác</th>}
               </tr>
             </thead>
             <tbody>
@@ -445,7 +445,7 @@ export default function BooksPage() {
                     <td style={{ fontWeight: 600 }}>{book.title}</td>
                     <td>{book.author}</td>
                     <td>{book.categoryName}</td>
-                    <td className="nowrap">
+                    <td className="text-center nowrap">
                       <button
                         type="button"
                         className="btn btn-outline btn-sm mono"
@@ -462,17 +462,17 @@ export default function BooksPage() {
                     </td>
                     <td className="text-right nowrap">
                       <div className="stock-cell">
-                        <strong>{book.stockQuantity}</strong>
                         <StockLevelMeter stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
+                        <strong>{book.stockQuantity}</strong>
                       </div>
                     </td>
-                    <td className="text-right nowrap muted">{book.minStockLevel}</td>
-                    <td className="nowrap">
+                    <td className="text-center nowrap muted">{book.minStockLevel}</td>
+                    <td className="text-center nowrap">
                       <LowStockBadge stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
                     </td>
                     <td className="text-right nowrap">{formatCurrency(book.unitPrice)}</td>
                     {isManagerOrAdmin && (
-                      <td className="text-right nowrap">
+                      <td className="text-center nowrap">
                         <div className="btn-group-nowrap">
                           <button
                             type="button"
@@ -828,9 +828,10 @@ export default function BooksPage() {
                   <tr>
                     <th scope="col">Thời gian</th>
                     <th scope="col">Mã phiếu</th>
-                    <th scope="col">Loại</th>
-                    <th scope="col" className="text-right">Biến động</th>
-                    <th scope="col" className="text-right">Tồn (Trước → Sau)</th>
+                    <th scope="col" className="text-center nowrap">Loại</th>
+                    <th scope="col" className="text-center nowrap">Biến động</th>
+                    <th scope="col" className="text-right nowrap">Tồn trước</th>
+                    <th scope="col" className="text-right nowrap">Tồn sau</th>
                     <th scope="col">Người thực hiện</th>
                     <th scope="col">Ghi chú</th>
                   </tr>
@@ -838,13 +839,13 @@ export default function BooksPage() {
                 <tbody>
                   {logsLoading ? (
                     <tr>
-                      <td colSpan={7} className="text-center muted">
+                      <td colSpan={8} className="text-center muted">
                         Đang tải thẻ kho...
                       </td>
                     </tr>
                   ) : stockCardLogs.content.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center muted">
+                      <td colSpan={8} className="text-center muted">
                         Chưa ghi nhận biến động nào cho đầu sách này.
                       </td>
                     </tr>
@@ -857,10 +858,10 @@ export default function BooksPage() {
                         <td className="mono nowrap" style={{ fontWeight: 600 }}>
                           {log.transactionCode}
                         </td>
-                        <td className="nowrap">
+                        <td className="text-center nowrap">
                           <TypeBadge type={log.transactionType} />
                         </td>
-                        <td className="text-right nowrap">
+                        <td className="text-center nowrap">
                           <span
                             className={`badge ${
                               log.changeAmount > 0
@@ -873,8 +874,9 @@ export default function BooksPage() {
                             {log.changeAmount > 0 ? `+${log.changeAmount}` : log.changeAmount}
                           </span>
                         </td>
+                        <td className="text-right mono nowrap muted">{log.quantityBefore}</td>
                         <td className="text-right mono nowrap">
-                          <span className="muted">{log.quantityBefore}</span> → <strong>{log.quantityAfter}</strong>
+                          <strong>{log.quantityAfter}</strong>
                         </td>
                         <td style={{ maxWidth: 150 }}>{log.performedByName}</td>
                         <td className="muted">{log.note || '—'}</td>

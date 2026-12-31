@@ -153,10 +153,10 @@ export default function UsersPage() {
               <tr>
                 <th scope="col">Tên đăng nhập</th>
                 <th scope="col">Họ và tên</th>
-                <th scope="col">Vai trò</th>
-                <th scope="col">Trạng thái</th>
-                <th scope="col">Ngày tạo</th>
-                <th scope="col" className="text-right">Thao tác</th>
+                <th scope="col" className="text-center nowrap">Vai trò</th>
+                <th scope="col" className="text-center nowrap">Trạng thái</th>
+                <th scope="col" className="text-center nowrap">Ngày tạo</th>
+                <th scope="col" className="text-center nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -181,26 +181,26 @@ export default function UsersPage() {
                         <strong>@{u.username}</strong>
                       </td>
                       <td>{u.fullName}</td>
-                      <td>
+                      <td className="text-center nowrap">
                         <RoleBadge role={u.role} />
                       </td>
-                      <td>
+                      <td className="text-center nowrap">
                         <span className={`badge ${u.active ? 'badge-success' : 'badge-danger'}`}>
                           {u.active ? 'Đang hoạt động' : 'Đã khóa'}
                         </span>
                       </td>
-                      <td className="muted" style={{ fontSize: '0.82rem' }}>
+                      <td className="muted text-center nowrap" style={{ fontSize: '0.82rem' }}>
                         {formatDateTime(u.createdAt)}
                       </td>
-                      <td className="text-right">
-                        <div className="btn-group">
+                      <td className="text-center nowrap">
+                        <div className="btn-group-nowrap">
                           <button type="button" className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>
                             <Edit2 size={14} aria-hidden="true" />
                             Sửa
                           </button>
                           <button
                             type="button"
-                            className={`btn btn-sm ${u.active ? 'btn-danger' : 'btn-success'}`}
+                            className={`btn btn-sm user-status-btn ${u.active ? 'btn-danger' : 'btn-success'}`}
                             disabled={isSelf && u.active}
                             title={isSelf && u.active ? 'Không thể tự khóa tài khoản đang đăng nhập' : undefined}
                             onClick={() => toggleStatus(u)}

@@ -855,7 +855,12 @@ a {
     display: none;
   }
   .notif-popover {
-    max-width: calc(100vw - 1.5rem);
+    position: fixed;
+    position-area: none;
+    inset: 64px 0.75rem auto 0.75rem;
+    width: auto;
+    max-width: none;
+    margin: 0;
   }
 }
 
@@ -1092,18 +1097,26 @@ a.kpi-card:hover {
 /* Micro Stock Progress Bar */
 .stock-cell {
   display: inline-flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.25rem;
-  min-width: 54px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.48rem;
+  white-space: nowrap;
+}
+
+.stock-cell strong {
+  min-width: 2.2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .stock-meter {
-  width: 54px;
-  height: 4px;
+  width: 34px;
+  height: 5px;
   border-radius: 999px;
   background: var(--border);
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .stock-meter-fill {
@@ -1392,6 +1405,11 @@ textarea:user-invalid,
   align-items: center;
 }
 
+.user-status-btn {
+  min-width: 98px;
+  justify-content: center;
+}
+
 /* ==================== BADGES & ALERTS ==================== */
 .badge {
   display: inline-flex;
@@ -1532,6 +1550,26 @@ textarea:user-invalid,
 .data-table-compact td {
   padding: 0.56rem 0.5rem;
   font-size: 0.83rem;
+}
+
+.data-table th.text-right + th:not(.text-right),
+.data-table td.text-right + td:not(.text-right) {
+  padding-inline-start: 1.35rem;
+}
+
+.data-table-compact th.text-right + th:not(.text-right),
+.data-table-compact td.text-right + td:not(.text-right) {
+  padding-inline-start: 1.15rem;
+}
+
+.data-table td.text-center input[type="checkbox"] {
+  display: block;
+  margin-inline: auto;
+}
+
+.data-table td.text-center .btn-group,
+.data-table td.text-center .btn-group-nowrap {
+  justify-content: center;
 }
 
 .data-table tbody tr {

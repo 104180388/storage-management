@@ -315,12 +315,12 @@ export default function AuditPage() {
             <table className="data-table data-table-compact">
               <thead>
                 <tr>
-                  <th scope="col">Chọn</th>
-                  <th scope="col">Kệ</th>
+                  <th scope="col" className="text-center nowrap">Chọn</th>
+                  <th scope="col" className="text-center nowrap">Kệ</th>
                   <th scope="col">Tên sách</th>
-                  <th scope="col" className="text-right">Tồn hệ thống</th>
-                  <th scope="col" style={{ width: 130 }}>Đếm thực tế</th>
-                  <th scope="col" className="text-right">Độ lệch</th>
+                  <th scope="col" className="text-right nowrap">Tồn hệ thống</th>
+                  <th scope="col" className="text-center" style={{ width: 130 }}>Đếm thực tế</th>
+                  <th scope="col" className="text-center nowrap">Độ lệch</th>
                   <th scope="col" style={{ width: 240 }}>Lý do chênh lệch</th>
                 </tr>
               </thead>
@@ -344,7 +344,7 @@ export default function AuditPage() {
                     const invalidSelected = row.selected && !parsed.valid;
                     return (
                       <tr key={row.book.id}>
-                        <td>
+                        <td className="text-center">
                           <input
                             id={`audit-select-${row.book.id}`}
                             name={`auditSelect_${row.book.id}`}
@@ -355,7 +355,7 @@ export default function AuditPage() {
                             style={{ width: 18, height: 18 }}
                           />
                         </td>
-                        <td className="mono nowrap">
+                        <td className="mono text-center nowrap">
                           <span className="badge badge-neutral">{row.book.shelfLocation}</span>
                         </td>
                         <td style={{ fontWeight: 600 }}>{row.book.title}</td>
@@ -369,6 +369,7 @@ export default function AuditPage() {
                             type="number"
                             min="0"
                             step="1"
+                            className="text-center"
                             aria-label={`Số lượng thực tế của ${row.book.title}`}
                             aria-invalid={invalidSelected ? 'true' : undefined}
                             value={row.actualQuantity}
@@ -380,7 +381,7 @@ export default function AuditPage() {
                             }
                           />
                         </td>
-                        <td className="text-right nowrap">
+                        <td className="text-center nowrap">
                           {variance === null ? (
                             <span className="badge badge-danger">Chưa nhập</span>
                           ) : (
@@ -525,12 +526,12 @@ export default function AuditPage() {
               <tr>
                 <th scope="col">Mã biên bản</th>
                 <th scope="col">Phạm vi</th>
-                <th scope="col">Trạng thái</th>
+                <th scope="col" className="text-center nowrap">Trạng thái</th>
                 <th scope="col">Người lập</th>
                 <th scope="col">Người duyệt</th>
-                <th scope="col" className="text-right">Số mã</th>
+                <th scope="col" className="text-center nowrap">Số mã</th>
                 <th scope="col">Ghi chú</th>
-                <th scope="col">Thời gian</th>
+                <th scope="col" className="text-right nowrap">Thời gian</th>
               </tr>
             </thead>
             <tbody>
@@ -560,14 +561,14 @@ export default function AuditPage() {
                       </button>
                     </td>
                     <td className="nowrap">{tx.auditScope || 'Toàn kho'}</td>
-                    <td className="nowrap">
+                    <td className="text-center nowrap">
                       <StatusBadge status={tx.status} />
                     </td>
                     <td className="nowrap">{tx.createdByName || '—'}</td>
                     <td className="nowrap">{tx.approvedByName || '—'}</td>
-                    <td className="text-right nowrap">{tx.totalItems}</td>
+                    <td className="text-center nowrap">{tx.totalItems}</td>
                     <td className="muted">{tx.note || '—'}</td>
-                    <td className="muted nowrap" style={{ fontSize: '0.8rem' }}>
+                    <td className="muted text-right nowrap" style={{ fontSize: '0.8rem' }}>
                       {formatDateTime(tx.createdAt)}
                     </td>
                   </tr>
@@ -625,10 +626,10 @@ export default function AuditPage() {
                 <thead>
                   <tr>
                     <th scope="col">Tên sách</th>
-                    <th scope="col">Kệ</th>
+                    <th scope="col" className="text-center nowrap">Kệ</th>
                     <th scope="col" className="text-right">Hệ thống</th>
                     <th scope="col" className="text-right">Thực tế</th>
-                    <th scope="col" className="text-right">Độ lệch</th>
+                    <th scope="col" className="text-center nowrap">Độ lệch</th>
                     <th scope="col" className="text-right">Giá trị lệch</th>
                     <th scope="col">Lý do</th>
                   </tr>
@@ -637,12 +638,12 @@ export default function AuditPage() {
                   {detailTx.items.map((item) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.bookTitle}</td>
-                      <td className="mono nowrap">{item.shelfLocation}</td>
+                      <td className="mono text-center nowrap">{item.shelfLocation}</td>
                       <td className="text-right nowrap">{item.systemQuantity ?? '—'}</td>
                       <td className="text-right nowrap">
                         <strong>{item.actualQuantity ?? '—'}</strong>
                       </td>
-                      <td className="text-right nowrap">
+                      <td className="text-center nowrap">
                         <span
                           className={`badge ${
                             item.quantity === 0

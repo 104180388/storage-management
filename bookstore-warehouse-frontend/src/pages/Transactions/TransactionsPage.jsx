@@ -414,13 +414,13 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
             <thead>
               <tr>
                 <th scope="col">Mã phiếu</th>
-                <th scope="col">Trạng thái</th>
+                <th scope="col" className="text-center nowrap">Trạng thái</th>
                 <th scope="col">{isInbound ? 'Nhà cung cấp' : 'Lý do / NCC'}</th>
                 <th scope="col">Nhân sự</th>
-                <th scope="col" className="text-right">Số lượng</th>
-                <th scope="col" className="text-right">Tổng giá trị</th>
-                <th scope="col">Ngày tạo</th>
-                <th scope="col" className="text-right">Thao tác</th>
+                <th scope="col" className="text-right nowrap">Số lượng</th>
+                <th scope="col" className="text-right nowrap">Tổng giá trị</th>
+                <th scope="col" className="text-center nowrap">Ngày tạo</th>
+                <th scope="col" className="nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -442,7 +442,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                     <td className="mono nowrap">
                       <strong>{tx.code}</strong>
                     </td>
-                    <td className="nowrap">
+                    <td className="text-center nowrap">
                       <StatusBadge status={tx.status} />
                     </td>
                     {isInbound ? (
@@ -477,10 +477,10 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                       </div>
                     </td>
                     <td className="text-right nowrap">{formatCurrency(tx.totalAmount)}</td>
-                    <td className="muted" style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                    <td className="muted text-center nowrap" style={{ fontSize: '0.78rem' }}>
                       {formatDateTime(tx.createdAt)}
                     </td>
-                    <td className="text-right nowrap">
+                    <td className="nowrap">
                       <div className="btn-group-nowrap">
                         <button
                           type="button"
@@ -770,7 +770,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                 <thead>
                   <tr>
                     <th scope="col">Tên sách</th>
-                    <th scope="col">Kệ</th>
+                    <th scope="col" className="text-center nowrap">Kệ</th>
                     <th scope="col" className="text-right">Số lượng</th>
                     <th scope="col" className="text-right">Đơn giá</th>
                     <th scope="col" className="text-right">Thành tiền</th>
@@ -780,7 +780,7 @@ export default function TransactionsPage({ mode = 'INBOUND' }) {
                   {detailTx.items.map((item) => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.bookTitle}</td>
-                      <td className="mono nowrap">{item.shelfLocation}</td>
+                      <td className="mono text-center nowrap">{item.shelfLocation}</td>
                       <td className="text-right nowrap">
                         <strong>{item.quantity}</strong>
                       </td>

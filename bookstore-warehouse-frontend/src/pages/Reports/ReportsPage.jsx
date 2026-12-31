@@ -132,10 +132,10 @@ export default function ReportsPage() {
                   <th scope="col">Tên sách</th>
                   <th scope="col">Tác giả</th>
                   <th scope="col">Thể loại</th>
-                  <th scope="col">Vị trí kệ</th>
-                  <th scope="col" className="text-right">Tồn hiện tại</th>
-                  <th scope="col" className="text-right">Ngưỡng tối thiểu</th>
-                  <th scope="col">Cảnh báo</th>
+                  <th scope="col" className="text-center nowrap">Vị trí kệ</th>
+                  <th scope="col" className="text-right nowrap">Tồn hiện tại</th>
+                  <th scope="col" className="text-center nowrap">Ngưỡng tối thiểu</th>
+                  <th scope="col" className="text-center nowrap">Cảnh báo</th>
                 </tr>
               </thead>
               <tbody>
@@ -159,15 +159,15 @@ export default function ReportsPage() {
                       </td>
                       <td className="nowrap">{book.author}</td>
                       <td className="nowrap">{book.categoryName}</td>
-                      <td className="mono nowrap">{book.shelfLocation}</td>
+                      <td className="mono text-center nowrap">{book.shelfLocation}</td>
                       <td className="text-right nowrap">
                         <div className="stock-cell">
-                          <strong>{book.stockQuantity}</strong>
                           <StockLevelMeter stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
+                          <strong>{book.stockQuantity}</strong>
                         </div>
                       </td>
-                      <td className="text-right nowrap">{book.minStockLevel}</td>
-                      <td className="nowrap">
+                      <td className="text-center nowrap">{book.minStockLevel}</td>
+                      <td className="text-center nowrap">
                         <LowStockBadge stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
                       </td>
                     </tr>
@@ -204,9 +204,9 @@ export default function ReportsPage() {
                   <th scope="col">Tên sách</th>
                   <th scope="col">Tác giả</th>
                   <th scope="col">Thể loại</th>
-                  <th scope="col">Vị trí kệ</th>
-                  <th scope="col" className="text-right">Số lượng tồn</th>
-                  <th scope="col" className="text-right">Giá trị đọng vốn</th>
+                  <th scope="col" className="text-center nowrap">Vị trí kệ</th>
+                  <th scope="col" className="text-right nowrap">Số lượng tồn</th>
+                  <th scope="col" className="text-right nowrap">Giá trị đọng vốn</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,11 +230,11 @@ export default function ReportsPage() {
                       </td>
                       <td className="nowrap">{book.author}</td>
                       <td className="nowrap">{book.categoryName}</td>
-                      <td className="mono nowrap">{book.shelfLocation}</td>
+                      <td className="mono text-center nowrap">{book.shelfLocation}</td>
                       <td className="text-right nowrap">
                         <div className="stock-cell">
-                          <strong>{book.stockQuantity}</strong>
                           <StockLevelMeter stockQuantity={book.stockQuantity} minStockLevel={book.minStockLevel} />
+                          <strong>{book.stockQuantity}</strong>
                         </div>
                       </td>
                       <td className="text-right nowrap">
@@ -308,9 +308,9 @@ export default function ReportsPage() {
                 <thead>
                   <tr>
                     <th scope="col">Thể loại</th>
-                    <th scope="col" className="text-right">Số đầu sách</th>
-                    <th scope="col" className="text-right">Tổng tồn (cuốn)</th>
-                    <th scope="col" className="text-right">Tổng giá trị (giá vốn)</th>
+                    <th scope="col" className="text-center nowrap">Số đầu sách</th>
+                    <th scope="col" className="text-right nowrap">Tổng tồn (cuốn)</th>
+                    <th scope="col" className="text-right nowrap">Tổng giá trị (giá vốn)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -319,7 +319,7 @@ export default function ReportsPage() {
                       <td>
                         <strong>{cat.categoryName}</strong>
                       </td>
-                      <td className="text-right">{cat.bookCount}</td>
+                      <td className="text-center nowrap">{cat.bookCount}</td>
                       <td className="text-right">{cat.totalUnits.toLocaleString('vi-VN')}</td>
                       <td className="text-right">
                         <strong>{formatCurrency(cat.totalValue)}</strong>
@@ -345,9 +345,10 @@ export default function ReportsPage() {
                   <th scope="col">Thời gian</th>
                   <th scope="col">Tên sách</th>
                   <th scope="col">Mã phiếu</th>
-                  <th scope="col">Loại</th>
-                  <th scope="col" className="text-right">Biến động</th>
-                  <th scope="col" className="text-right">Tồn (Trước → Sau)</th>
+                  <th scope="col" className="text-center nowrap">Loại</th>
+                  <th scope="col" className="text-center nowrap">Biến động</th>
+                  <th scope="col" className="text-right nowrap">Tồn trước</th>
+                  <th scope="col" className="text-right nowrap">Tồn sau</th>
                   <th scope="col">Người duyệt</th>
                   <th scope="col">Ghi chú</th>
                 </tr>
@@ -355,13 +356,13 @@ export default function ReportsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={8} className="text-center muted">
+                    <td colSpan={9} className="text-center muted">
                       Đang tải sổ cái...
                     </td>
                   </tr>
                 ) : logsPage.content.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="text-center muted">
+                    <td colSpan={9} className="text-center muted">
                       Chưa có bản ghi lịch sử nào.
                     </td>
                   </tr>
@@ -375,10 +376,10 @@ export default function ReportsPage() {
                       <td className="mono nowrap" style={{ fontWeight: 600 }}>
                         {log.transactionCode}
                       </td>
-                      <td className="nowrap">
+                      <td className="text-center nowrap">
                         <TypeBadge type={log.transactionType} />
                       </td>
-                      <td className="text-right nowrap">
+                      <td className="text-center nowrap">
                         <span
                           className={`badge ${
                             log.changeAmount > 0
@@ -391,8 +392,9 @@ export default function ReportsPage() {
                           {log.changeAmount > 0 ? `+${log.changeAmount}` : log.changeAmount}
                         </span>
                       </td>
+                      <td className="text-right mono nowrap muted">{log.quantityBefore}</td>
                       <td className="text-right mono nowrap">
-                        <span className="muted">{log.quantityBefore}</span> → <strong>{log.quantityAfter}</strong>
+                        <strong>{log.quantityAfter}</strong>
                       </td>
                       <td className="nowrap">{log.performedByName}</td>
                       <td className="muted">{log.note || '—'}</td>
