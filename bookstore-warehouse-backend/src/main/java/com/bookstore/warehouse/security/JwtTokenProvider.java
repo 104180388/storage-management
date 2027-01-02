@@ -11,6 +11,8 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Optional;
+import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
@@ -32,6 +34,7 @@ public class JwtTokenProvider {
         Instant now = Instant.now();
         Instant expiry = now.plusMillis(accessExpirationMs);
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(principal.getUsername())
                 .claim("uid", principal.getId())
                 .claim("role", principal.getRole().name())
@@ -47,13 +50,20 @@ public class JwtTokenProvider {
         return parseClaims(token).getSubject();
     }
 
-    public boolean validateAccessToken(String token) {
+    public Optional<Claims> parseValidAccessToken(String token) {
         try {
             Claims claims = parseClaims(token);
-            return "ACCESS".equals(claims.get("type", String.class));
+            if ("ACCESS".equals(claims.get("type", String.class))) {
+                return Optional.of(claims);
+            }
+            return Optional.empty();
         } catch (JwtException | IllegalArgumentException ex) {
-            return false;
+            return Optional.empty();
         }
+    }
+
+    public boolean validateAccessToken(String token) {
+        return parseValidAccessToken(token).isPresent();
     }
 
     public long getAccessExpirationMs() {

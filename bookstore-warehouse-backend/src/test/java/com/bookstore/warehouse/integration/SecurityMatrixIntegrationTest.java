@@ -71,6 +71,7 @@ class SecurityMatrixIntegrationTest {
         JsonNode data = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("data");
         String accessToken = data.get("accessToken").asText();
         String refreshToken = data.get("refreshToken").asText();
+        assertThat(data.get("expiresIn").asLong()).isEqualTo(900L);
 
         mockMvc.perform(get("/api/v1/books")
                         .header("Authorization", "Bearer " + accessToken))
@@ -87,6 +88,54 @@ class SecurityMatrixIntegrationTest {
         String newRefreshToken = objectMapper.readTree(refreshResult.getResponse().getContentAsString())
                 .get("data").get("refreshToken").asText();
         assertThat(newRefreshToken).isNotEqualTo(refreshToken);
+    }
+
+    @Test
+    void jwtLogout_immediatelyRevokesAccessTokenAndRefreshToken() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("admin", "admin123"))))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode data = objectMapper.readTree(loginResult.getResponse().getContentAsString()).get("data");
+        String accessToken = data.get("accessToken").asText();
+        String refreshToken = data.get("refreshToken").asText();
+
+        // Works before logout
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk());
+
+        // Logout with both Bearer access token and refresh token
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        // Access token is immediately rejected with 401
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/books")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+
+        // Refresh token is also revoked
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isUnauthorized());
+
+        // Repeated logout is idempotent
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + refreshToken + "\"}"))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -448,9 +497,11 @@ class SecurityMatrixIntegrationTest {
             assertThat(item.path("id").asLong()).isNotEqualTo(txId);
         }
 
-        // 4. Manager cancels (rejects) the staff slip
+        // 4. Manager cancels (rejects) the staff slip with mandatory reason
         mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
-                        .with(user("manager").roles("MANAGER")))
+                        .with(user("manager").roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"Hủy phiếu kiểm thử thông báo\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CANCELLED"));
 
@@ -498,7 +549,26 @@ class SecurityMatrixIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].id").value(txId));
 
-        // 2. Manager cannot reject with reason > 500 chars (400)
+        // 2. Manager cannot reject without reason (empty body, {}, blank string) or reason > 500 chars (400)
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Lý do từ chối")));
+
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.rejectionReason").isNotEmpty());
+
+        mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
+                        .with(user("manager").roles("MANAGER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectionReason\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.rejectionReason").isNotEmpty());
+
         String tooLong = "x".repeat(501);
         mockMvc.perform(put("/api/v1/transactions/" + txId + "/cancel")
                         .with(user("manager").roles("MANAGER"))
@@ -582,5 +652,31 @@ class SecurityMatrixIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_HTML))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString(reason)));
+    }
+
+    @Test
+    @WithMockUser(username = "staff", roles = "STAFF")
+    void createOutbound_exceedingAvailableStock_returns409Immediately() throws Exception {
+        MvcResult bookResult = mockMvc.perform(get("/api/v1/books/1"))
+                .andExpect(status().isOk())
+                .andReturn();
+        int currentStock = objectMapper.readTree(bookResult.getResponse().getContentAsString())
+                .path("data").path("stockQuantity").asInt();
+        int requested = currentStock + 1;
+
+        mockMvc.perform(post("/api/v1/transactions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "type": "OUTBOUND",
+                                  "outboundReason": "RETAIL_COUNTER",
+                                  "note": "Test vượt tồn lúc tạo",
+                                  "items": [{ "bookId": 1, "quantity": %d, "unitCost": 65000 }]
+                                }
+                                """.formatted(requested)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.errors.availableQuantity").value(currentStock))
+                .andExpect(jsonPath("$.errors.requestedQuantity").value(requested));
     }
 }

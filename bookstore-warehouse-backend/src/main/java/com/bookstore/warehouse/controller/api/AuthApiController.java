@@ -31,8 +31,10 @@ public class AuthApiController {
     }
 
     @PostMapping("/logout")
-    public ApiResponse<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
-        authService.logout(request);
+    public ApiResponse<Void> logout(
+            @RequestBody(required = false) RefreshTokenRequest request,
+            @RequestHeader(value = "Authorization", required = false) String authorizationHeader) {
+        authService.logout(request, authorizationHeader);
         return ApiResponse.ok("Đăng xuất thành công", null);
     }
 

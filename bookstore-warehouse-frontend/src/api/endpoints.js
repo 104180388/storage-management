@@ -2,7 +2,14 @@ import apiClient from './client';
 
 export const authApi = {
   login: (payload) => apiClient.post('/auth/login', payload).then((r) => r.data.data),
-  logout: (refreshToken) => apiClient.post('/auth/logout', { refreshToken }).then((r) => r.data),
+  logout: (refreshToken, accessToken) =>
+    apiClient
+      .post(
+        '/auth/logout',
+        refreshToken ? { refreshToken } : {},
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
+      )
+      .then((r) => r.data),
   me: () => apiClient.get('/auth/me').then((r) => r.data.data),
 };
 
@@ -41,7 +48,7 @@ export const transactionsApi = {
   approve: (id) => apiClient.put(`/transactions/${id}/approve`).then((r) => r.data.data),
   cancel: (id, rejectionReason) =>
     apiClient
-      .put(`/transactions/${id}/cancel`, rejectionReason ? { rejectionReason } : {})
+      .put(`/transactions/${id}/cancel`, { rejectionReason })
       .then((r) => r.data.data),
 };
 

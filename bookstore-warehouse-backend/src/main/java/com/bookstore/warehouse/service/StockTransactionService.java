@@ -271,6 +271,14 @@ public class StockTransactionService {
                     throw new InvalidBusinessOperationException(
                             "Số lượng nhập/xuất phải lớn hơn 0 cho sách: " + book.getTitle());
                 }
+                if (request.type() == TransactionType.OUTBOUND && book.getStockQuantity() < itemReq.quantity()) {
+                    throw new InsufficientStockException(
+                            book.getIsbn13(),
+                            book.getSku(),
+                            book.getTitle(),
+                            book.getStockQuantity(),
+                            itemReq.quantity());
+                }
                 item.setQuantity(itemReq.quantity());
             }
             tx.addItem(item);
@@ -411,12 +419,12 @@ public class StockTransactionService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public TransactionResponse cancelTransaction(Long transactionId, String actorUsername) {
-        return cancelTransaction(transactionId, actorUsername, null);
-    }
-
-    @Transactional(rollbackFor = Exception.class)
     public TransactionResponse cancelTransaction(Long transactionId, String actorUsername, String rejectionReason) {
+        String cleanedReason = trimToNull(rejectionReason);
+        if (cleanedReason == null) {
+            throw new InvalidBusinessOperationException("Lý do từ chối / hủy phiếu không được để trống");
+        }
+
         User actor = userRepository.findByUsername(actorUsername)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng: " + actorUsername));
 
@@ -428,8 +436,7 @@ public class StockTransactionService {
                     "Chỉ có thể hủy phiếu đang ở trạng thái PENDING (hiện tại: " + tx.getStatus() + ")");
         }
 
-        String cleanedReason = trimToNull(rejectionReason);
-        tx.setRejectionReason(cleanedReason != null ? truncate(cleanedReason, 500) : null);
+        tx.setRejectionReason(truncate(cleanedReason, 500));
         tx.setStatus(TransactionStatus.CANCELLED);
         tx.setApprovedBy(actor);
         tx.setCompletedAt(Instant.now());

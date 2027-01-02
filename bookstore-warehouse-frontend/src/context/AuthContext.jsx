@@ -69,12 +69,14 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    const refreshToken = auth?.refreshToken;
+    const latest = getStoredAuth();
+    const refreshToken = auth?.refreshToken || latest?.refreshToken;
+    const accessToken = auth?.accessToken || latest?.accessToken;
     setStoredAuth(null);
     setAuth(null);
-    if (refreshToken) {
+    if (refreshToken || accessToken) {
       try {
-        await authApi.logout(refreshToken);
+        await authApi.logout(refreshToken, accessToken);
       } catch {
         // Ignore network errors on logout
       }

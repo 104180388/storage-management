@@ -1,5 +1,7 @@
 package com.bookstore.warehouse.security;
 
+import com.bookstore.warehouse.repository.RevokedAccessTokenRepository;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,16 +17,22 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Optional;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final UserDetailsService userDetailsService;
+    private final RevokedAccessTokenRepository revokedAccessTokenRepository;
 
-    public JwtAuthenticationFilter(JwtTokenProvider jwtTokenProvider, UserDetailsService userDetailsService) {
+    public JwtAuthenticationFilter(
+            JwtTokenProvider jwtTokenProvider,
+            UserDetailsService userDetailsService,
+            RevokedAccessTokenRepository revokedAccessTokenRepository) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.userDetailsService = userDetailsService;
+        this.revokedAccessTokenRepository = revokedAccessTokenRepository;
     }
 
     @Override
@@ -44,19 +52,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
         String token = resolveBearerToken(request);
         if (StringUtils.hasText(token)
-                && jwtTokenProvider.validateAccessToken(token)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
-            String username = jwtTokenProvider.extractUsername(token);
-            try {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
-                if (userDetails.isEnabled()) {
-                    UsernamePasswordAuthenticationToken authentication =
-                            new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
-                    authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+            Optional<Claims> claimsOpt = jwtTokenProvider.parseValidAccessToken(token);
+            if (claimsOpt.isPresent()) {
+                Claims claims = claimsOpt.get();
+                String jti = claims.getId();
+                boolean isRevoked = StringUtils.hasText(jti) && revokedAccessTokenRepository.existsByJti(jti);
+                if (!isRevoked) {
+                    String username = claims.getSubject();
+                    try {
+                        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                        if (userDetails.isEnabled()) {
+                            UsernamePasswordAuthenticationToken authentication =
+                                    new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                            authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
+                        }
+                    } catch (UsernameNotFoundException ex) {
+                        SecurityContextHolder.clearContext();
+                    }
                 }
-            } catch (UsernameNotFoundException ex) {
-                SecurityContextHolder.clearContext();
             }
         }
         filterChain.doFilter(request, response);

@@ -122,7 +122,7 @@ class StockTransactionServiceTest {
         when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
         when(transactionRepository.findByIdForUpdate(102L)).thenReturn(Optional.of(tx));
 
-        assertThatThrownBy(() -> service.cancelTransaction(102L, "manager"))
+        assertThatThrownBy(() -> service.cancelTransaction(102L, "manager", "Lý do hủy hợp lệ"))
                 .isInstanceOf(InvalidBusinessOperationException.class)
                 .hasMessageContaining("PENDING");
     }
@@ -151,23 +151,37 @@ class StockTransactionServiceTest {
     }
 
     @Test
-    void cancelTransaction_withBlankReason_storesNullReason() {
-        StockTransaction tx = new StockTransaction();
-        tx.setId(104L);
-        tx.setCode("IN-20261231-REJ2");
-        tx.setType(TransactionType.INBOUND);
-        tx.setStatus(TransactionStatus.PENDING);
-        tx.setCreatedBy(manager);
+    void cancelTransaction_withBlankOrNullReason_throwsInvalidBusinessOperation() {
+        assertThatThrownBy(() -> service.cancelTransaction(104L, "manager", "   "))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("Lý do từ chối / hủy phiếu");
 
+        assertThatThrownBy(() -> service.cancelTransaction(104L, "manager", null))
+                .isInstanceOf(InvalidBusinessOperationException.class)
+                .hasMessageContaining("Lý do từ chối / hủy phiếu");
+
+        verify(transactionRepository, never()).save(any());
+    }
+
+    @Test
+    void createOutbound_whenQuantityExceedsCurrentStock_throwsInsufficientStockException() {
         when(userRepository.findByUsername("manager")).thenReturn(Optional.of(manager));
-        when(transactionRepository.findByIdForUpdate(104L)).thenReturn(Optional.of(tx));
-        when(transactionRepository.save(any(StockTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(transactionRepository.findDetailById(104L)).thenReturn(Optional.of(tx));
+        when(bookRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(book));
 
-        TransactionResponse res = service.cancelTransaction(104L, "manager", "   ");
+        CreateTransactionRequest request = new CreateTransactionRequest(
+                TransactionType.OUTBOUND,
+                null,
+                OutboundReason.RETAIL_COUNTER,
+                null,
+                "Xuất vượt tồn ngay lúc tạo",
+                List.of(new TransactionItemRequest(10L, 8, new BigDecimal("65000"), null, null))
+        );
 
-        assertThat(tx.getRejectionReason()).isNull();
-        assertThat(res.rejectionReason()).isNull();
+        assertThatThrownBy(() -> service.createTransaction(request, "manager"))
+                .isInstanceOf(InsufficientStockException.class)
+                .hasMessageContaining("9786041000018");
+
+        verify(transactionRepository, never()).save(any());
     }
 
     @Test

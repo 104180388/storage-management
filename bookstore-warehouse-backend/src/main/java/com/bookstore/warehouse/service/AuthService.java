@@ -8,9 +8,11 @@ import com.bookstore.warehouse.entity.RefreshToken;
 import com.bookstore.warehouse.entity.User;
 import com.bookstore.warehouse.exception.ResourceNotFoundException;
 import com.bookstore.warehouse.repository.RefreshTokenRepository;
+import com.bookstore.warehouse.repository.RevokedAccessTokenRepository;
 import com.bookstore.warehouse.repository.UserRepository;
 import com.bookstore.warehouse.security.JwtTokenProvider;
 import com.bookstore.warehouse.security.UserPrincipal;
+import io.jsonwebtoken.Claims;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -18,8 +20,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.Date;
 import java.util.UUID;
 
 @Service
@@ -29,16 +33,19 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final RevokedAccessTokenRepository revokedAccessTokenRepository;
 
     public AuthService(
             AuthenticationManager authenticationManager,
             JwtTokenProvider jwtTokenProvider,
             UserRepository userRepository,
-            RefreshTokenRepository refreshTokenRepository) {
+            RefreshTokenRepository refreshTokenRepository,
+            RevokedAccessTokenRepository revokedAccessTokenRepository) {
         this.authenticationManager = authenticationManager;
         this.jwtTokenProvider = jwtTokenProvider;
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
+        this.revokedAccessTokenRepository = revokedAccessTokenRepository;
     }
 
     @Transactional
@@ -92,14 +99,48 @@ public class AuthService {
     }
 
     @Transactional
-    public void logout(RefreshTokenRequest request) {
-        if (request == null || request.refreshToken() == null || request.refreshToken().isBlank()) {
+    public void logout(RefreshTokenRequest request, String authorizationHeader) {
+        if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
+            refreshTokenRepository.findByToken(request.refreshToken().trim()).ifPresent(token -> {
+                token.setRevoked(true);
+                refreshTokenRepository.save(token);
+            });
+        }
+
+        Instant now = Instant.now();
+        revokedAccessTokenRepository.deleteByExpiresAtBefore(now);
+
+        if (StringUtils.hasText(authorizationHeader) && authorizationHeader.startsWith("Bearer ")) {
+            String rawAccessToken = authorizationHeader.substring(7).trim();
+            jwtTokenProvider.parseValidAccessToken(rawAccessToken).ifPresent(claims -> revokeAccessToken(claims, now));
+        }
+    }
+
+    private void revokeAccessToken(Claims claims, Instant now) {
+        String jti = claims.getId();
+        Date expiration = claims.getExpiration();
+        if (!StringUtils.hasText(jti) || expiration == null) {
             return;
         }
-        refreshTokenRepository.findByToken(request.refreshToken().trim()).ifPresent(token -> {
-            token.setRevoked(true);
-            refreshTokenRepository.save(token);
-        });
+        Instant expiresAt = expiration.toInstant();
+        if (!expiresAt.isAfter(now) || revokedAccessTokenRepository.existsByJti(jti)) {
+            return;
+        }
+        Long userId = extractUserId(claims);
+        if (userId != null && userRepository.existsById(userId)) {
+            revokedAccessTokenRepository.insertIgnore(jti, userId, expiresAt, now);
+        }
+    }
+
+    private Long extractUserId(Claims claims) {
+        Object uidObj = claims.get("uid");
+        if (uidObj instanceof Number number) {
+            return number.longValue();
+        }
+        if (claims.getSubject() != null) {
+            return userRepository.findByUsername(claims.getSubject()).map(User::getId).orElse(null);
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)
